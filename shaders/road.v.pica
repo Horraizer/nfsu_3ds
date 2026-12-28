@@ -1,0 +1,25 @@
+.fvec transform[4]
+.fvec scroll
+.constf factor(0.03125, 0.0009765625, 0.0039215686, 1.0)
+.constf scale(0.0009765625, -0.0009765625, 0.0009765625, 0.0009765625)
+.constf bias(0.0, 1.0, 0.0, 0.0)
+.out position position
+.out color color
+.out uv texcoord0
+.out gloss texcoord1
+.alias inpos v0
+.alias inuv v1
+.alias incol v2
+.proc main
+ dp4 position.x, transform[0], inpos
+ dp4 position.y, transform[1], inpos
+ dp4 position.z, transform[2], inpos
+ dp4 position.w, transform[3], inpos
+ mul color, factor.zzzz, incol
+ ; The pack stores rows from the top. PICA samples V from the bottom.
+ ; Full output writes are required on PICA hardware, including unused lanes.
+ mul r1, scale, inuv
+ add uv, bias, r1
+ add gloss, scroll, r1.zwxy
+ end
+.end

@@ -1,0 +1,19 @@
+.fvec transform[4]
+.constf factor(0.03125, 0.0009765625, 0.0039215686, 1.0)
+.constf scale(0.0009765625, -0.0009765625, 0.0, 0.0)
+.out position position
+.out color color
+.out uv texcoord0
+.alias inpos v0
+.alias inuv v1
+.alias incol v2
+.proc main
+ dp4 position.x, transform[0], inpos
+ dp4 position.y, transform[1], inpos
+ dp4 position.z, transform[2], inpos
+ dp4 position.w, transform[3], inpos
+ mul color, factor.zzzz, incol
+ ; A two-component attribute supplies Z=0, W=1. Write all four lanes.
+ mad uv, inuv, scale, inuv.zwzw
+ end
+.end

@@ -1,0 +1,23 @@
+
+# Private local build and data
+/build*/
+/out/
+*.vpk
+*.3dsx
+*.gxp
+*.elf
+*.romfs
+*.nro
+*.zip
+*.iso
+*.bin
+*.ast
+*.mad
+*.mp4
+*.log
+*.a
+*.o
+__pycache__/
+*.pyc
+/UG-*/
+!/builder/
