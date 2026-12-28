@@ -40,7 +40,18 @@ python -B build_source.py --pack-romfs work/romfs --output sd
 
 The archive root must contain Global, Languages, shop, marks, Sound,
 styles.bin, cue32.bin, uv33.bin and the other converted game resources.
-This command packages a prepared tree. It does not convert raw PC assets.
+The packer requires the exact file set and sizes from sdtools/catalog.tsv.
+It checks SHA-256 for every member of the temporary archive against the
+reference or rebuilt identity before replacing an existing archive. These
+checks run on the host. This command does not convert raw PC assets.
+
+To test rejection of missing, unexpected and corrupted members and verify a
+complete archive, pass a prepared tree and an existing scratch directory.
+The test uses a temporary copy and leaves the prepared data untouched.
+
+~~~powershell
+python -B tests50/pack_romfs.py work/romfs scratch
+~~~
 
 Install the following together. Keep existing profiles and options intact.
 

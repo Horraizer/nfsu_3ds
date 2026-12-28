@@ -1,11 +1,13 @@
 """Build the New 3DS application from source on Windows with devkitPro."""
 import argparse
+import csv
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import tempfile
@@ -152,14 +154,16 @@ def sources():
 def export_source(dst):
     _, files = sources()
     dst.mkdir(parents=True)
-    for name in files + ["sources.txt", "includes.txt", "build_source.py", "BUILD_SOURCE.md"]:
+    files.extend(["sources.txt", "includes.txt", "build_source.py", "BUILD_SOURCE.md",
+                  "sdtools/catalog.tsv", "tests50/pack_romfs.py", "tests50/romfs.py"])
+    for name in files:
         path = dst / name
         data = (ROOT / name).read_bytes()
         if not name.isascii() or re.search(rb"[^\t\r\n -~]", data):
             raise ValueError("Unexpected non-ASCII source")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    print("Exported", len(files) + 4, "source files")
+    print("Exported", len(files), "source files")
 
 
 def verify(path):
@@ -218,20 +222,109 @@ def build(pc, sdk, work, jobs, run, routes):
     return work / GAME
 
 
+def romfs_catalog():
+    expected = {}
+    with (ROOT / "sdtools/catalog.tsv").open(encoding="ascii", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            key = row["path"]
+            if not key.startswith("romfs/"):
+                continue
+            name = key[6:]
+            size = int(row["size"])
+            hashes = {row["sha256"], row["rebuilt_sha256"]} - {"-"}
+            if (name in expected or not re.fullmatch(r"[A-Za-z0-9_./-]+", name)
+                    or ".." in name or size <= 0 or not hashes
+                    or any(not re.fullmatch("[0-9a-f]{64}", h) for h in hashes)):
+                raise ValueError("Invalid RomFS catalog entry " + key)
+            expected[name] = size, hashes
+    if len(expected) != 967:
+        raise ValueError("Incomplete RomFS catalog in sdtools/catalog.tsv")
+    return expected
+
+
+def check_members(root, expected):
+    missing = set(expected)
+    for path in root.rglob("*"):
+        name = path.relative_to(root).as_posix()
+        if path.is_symlink() or getattr(path.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("Unexpected RomFS link " + name)
+        if path.is_dir():
+            continue
+        if name not in missing or not path.is_file():
+            raise ValueError("Unexpected RomFS member " + name)
+        if path.stat().st_size != expected[name][0]:
+            raise ValueError("Wrong RomFS size for " + name)
+        missing.remove(name)
+    if missing:
+        raise ValueError("Missing RomFS member " + min(missing))
+
+
+def check_archive(path, expected):
+    # Hash the actual staged members, once on the host. A file changed or
+    # skipped between directory enumeration and mkromfs3ds must fail too.
+    remaining = expected.copy()
+    with path.open("rb") as archive:
+        header = struct.unpack("<10I", archive.read(40))
+        if (header[0] != 40 or header[3] + header[4] > header[7]
+                or header[7] + header[8] > header[9] or header[9] > path.stat().st_size):
+            raise ValueError("Invalid RomFS header")
+
+        def read_table(offset, size):
+            archive.seek(offset)
+            data = archive.read(size)
+            if len(data) != size:
+                raise ValueError("Truncated RomFS table")
+            return data
+
+        directories = read_table(header[3], header[4])
+        files = read_table(header[7], header[8])
+        folders = {0: ""}
+        cursor = 24  # Root directory has an empty name.
+        while cursor < len(directories):
+            parent, _, _, _, _, n = struct.unpack_from("<6I", directories, cursor)
+            name = directories[cursor + 24:cursor + 24 + n].decode("utf-16le")
+            if parent not in folders or not name or "/" in name:
+                raise ValueError("Invalid RomFS directory")
+            folders[cursor] = folders[parent] + name + "/"
+            cursor += 24 + ((n + 3) & ~3)
+        if cursor != len(directories):
+            raise ValueError("Invalid RomFS directory table")
+
+        cursor = 0
+        while cursor < len(files):
+            parent, _, start, size, _, n = struct.unpack_from("<2I2Q2I", files, cursor)
+            name = files[cursor + 32:cursor + 32 + n].decode("utf-16le")
+            if parent not in folders or "/" in name:
+                raise ValueError("Invalid RomFS file path")
+            key = folders[parent] + name
+            if key not in remaining:
+                raise ValueError("Unexpected RomFS member " + key)
+            length, allowed = remaining.pop(key)
+            if length != size:
+                raise ValueError("Wrong RomFS size for " + key)
+            archive.seek(header[9] + start)
+            digest = hashlib.sha256()
+            while length:
+                block = archive.read(min(length, 1 << 20))
+                if not block:
+                    raise ValueError("Truncated RomFS member " + key)
+                digest.update(block)
+                length -= len(block)
+            if digest.hexdigest() not in allowed:
+                raise ValueError("RomFS SHA-256 mismatch for " + key)
+            cursor += 32 + ((n + 3) & ~3)
+        if remaining:
+            raise ValueError("Missing RomFS member " + min(remaining))
+        if cursor != len(files):
+            raise ValueError("Invalid RomFS file table")
+
+
 def pack(root, sdk, work, run):
-    for name in BANKS:
-        checked_bank(root, name)
-    for name in ("cue32.bin", "uv33.bin", "styles.bin", "shop/M3GTR/cars.bin",
-                 "Sound/NOS/Nitrous_01_MB.abk", "Sound/SKIDS/SKID_PAV2_MB.abk"):
-        if not (root / name).stat().st_size:
-            raise ValueError("Empty runtime input " + name)
-    if len(list((root / "marks").glob("*.bin"))) != 21:
-        raise ValueError("Expected 21 mark files")
+    expected = romfs_catalog()
+    check_members(root, expected)
     path = work / ARCHIVE.name
     run(sdk / "tools/bin/mkromfs3ds.exe", root, path.name)
-    with path.open("rb") as f:
-        if f.read(4) != struct.pack("<I", 40):
-            raise ValueError("Missing RomFS header")
+    check_archive(path, expected)
     return path
 
 
@@ -279,5 +372,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError, struct.error, subprocess.CalledProcessError) as exc:
         raise SystemExit(str(exc)) from exc
