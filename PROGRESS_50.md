@@ -63,6 +63,20 @@ An earlier allow-list omitted this bank and the Vita smoke test caught
 a failure between the opening movies and title. The current builder
 checks the bank before staging the SD tree.
 
+## Independent checks
+
+At 628826d, the source builder ran through the PC conversion with a
+validated grid cache, packing and the devkitARM build. The resulting
+SD layout reached the title in a second muted Vulkan test. Independent
+review covered the source build with a prepared data tree, validation
+of the standalone archive and diagnostics after a failed conversion.
+
+The desktop helper build also emitted a possible audio array index
+warning. RaceAudioService::start checks the rival count against its
+three-engine capacity before filling the arrays. No invalid access was
+reproduced. Both this and the pose warning deserve attention if the
+roster logic changes.
+
 ## What remains to check
 
 No new physical console run was made for this snapshot. There is no
