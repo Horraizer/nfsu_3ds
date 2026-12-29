@@ -1,9 +1,16 @@
 # New 3DS data preparation
 
-Use a local English PC Underground 1.4 USA installation and a directory
-containing your existing `M3GTR.bin`, `M3GTR.audio.bin` and
-`M3GTR.garage.bin`. The converter reads these directories without modifying
-them. Keep generated game data private. The scripts do not retrieve assets.
+Use a local English PC Underground 1.4 USA installation or the normalized
+console inputs described below. The converter reads the source directories
+without modifying them. Keep generated game data private. The scripts do
+not retrieve assets.
+
+Omit `--addons` to build Underground with all its original cars. The game
+hides the optional BMW M3 GTR in Quick Race and New Game Plus when its
+files are absent. To include it, add `--addons C:/games/Addons` pointing
+to the directory containing `M3GTR.bin`, `M3GTR.audio.bin` and
+`M3GTR.garage.bin` from your Most Wanted conversion. All three inputs
+must match the expected identities when you specify this option.
 
 ## Convert from PC
 
@@ -18,7 +25,7 @@ non-overlapping directories for output and scratch files.
 
 ```powershell
 $env:PORT_ROOT = 'C:/port'
-py -3.12 -B sdtools/prepare.py --pc C:/games/UG --addons C:/games/Addons --output C:/stage/output --work C:/stage/work
+py -3.12 -B sdtools/prepare.py --pc C:/games/UG --output C:/stage/output --work C:/stage/work
 ```
 
 First the script copies the PC files listed in `catalog.tsv`. The host
@@ -28,6 +35,38 @@ and checks each decoded block against the handheld player's buffer size.
 The field, cars, UI, Olympic and roads stages run in order. The roads
 converter needs intermediates from earlier stages. Leave the workspace
 intact until the command exits.
+
+## Convert a normalized console edition
+
+Use the same host toolchain as above with the matching edition-aware
+libraries. Pass one edition to all three commands. Use `ps` for PS2, `gc`
+for GameCube or `xb` for Xbox. For example, with an already normalized
+GameCube tree prepared by the builder and a configured Windows devkitPro
+installation, run the following from the 3DS project.
+
+```powershell
+py -3.12 -B sdtools/prepare.py --edition gc --pc C:/normalized/gc --work C:/gc/work --output C:/gc/sd
+py -3.12 -B build_source.py --edition gc --pack-romfs C:/gc/work/romfs --output C:/gc/sd
+py -3.12 -B build_source.py --edition gc --pc C:/normalized/gc --output C:/gc/sd/3ds/UGCareer50 --jobs 2
+```
+
+For console builds, `--pc` names the normalized source directory from
+that edition, including its movie files, audio streams and converted
+`FrontEnd/Tunnel.bin`. No separate PC installation is used. The source
+names and identities are in `normalized.tsv` in PS2, GameCube, Xbox order.
+Keep `manifest.json` beside `romfs/` until the archive has been written.
+The roads stage builds the moving scenery table in `props54.bin` from
+the same edition's final meshes. Preparation and packing both verify
+that table against the selected edition.
+The compiler generates edition-specific car and bank layouts. Do not
+mix executables and data from different editions. The options
+`--prepared` and `--reuse-grids` remain PC-only.
+
+To add the BMW, pass `--addons C:/games/Addons` to the first command.
+Use the three files generated together for your Most Wanted PC or PS2
+Black Edition donor and chosen Underground edition. The garage uses that edition's Supra wings,
+and the 3DS model uses its license plate. The converter checks all three
+add-on files as a set and records the donor in `manifest.json`.
 
 ## Reuse a completed grid conversion
 
@@ -65,8 +104,11 @@ the directory containing these inputs.
 | `sprint29/ready31/3ds/UGCareer31/roads30.bin` | Packed roads |
 | `sprint29/wide/routes30.inc` | Canonical directory when `port/routes30.inc` is absent |
 
-Both import layouts use the supplied PC and add-on files for direct copies.
-The prepared music stream stays paired with its own playlist index.
+Both layouts read direct copies from the PC and, when requested, the
+add-on directory. Omit `--addons` to exclude the BMW even when the source
+tree includes it. With `--addons`, the prepared tree must already include
+the BMW shop model and HUD. The prepared music stream stays paired with
+its own playlist index.
 
 ## Verify and package
 

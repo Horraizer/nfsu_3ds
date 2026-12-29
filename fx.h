@@ -65,6 +65,29 @@ struct Effects {
  }
  int peak[8]{};
 
+ // racefx.bin contains nine original ABKs. Only the impact bank exceeds
+ // 1 MiB, and only Xbox has an oversized external traffic bank. Match
+ // the two upgrades to the same source edition before replacing stock.
+ struct BankSizes {
+  unsigned impact,traffic;
+  uint32_t nitrous,nitrousHash,skid,skidHash;
+ };
+#if NFSU_3DS_EDITION == 1
+ static constexpr BankSizes banks{1827148,505300,302508,0xaaddc855u,433620,0xb11cc5ddu};
+#elif NFSU_3DS_EDITION == 2
+ static constexpr BankSizes banks{1773644,761300,356652,0x5ed61293u,495316,0x70e9372eu};
+#elif NFSU_3DS_EDITION == 3
+ static constexpr BankSizes banks{1773132,1140308,532908,0xb47fd87fu,735828,0xdb50d58du};
+#else
+ static constexpr BankSizes banks{1048576,1048576,245932,0xc6648de4u,805456,0x93d8dbdfu};
+#endif
+ // The Xbox banks carry individually tuned sample rates. Preserve each
+ // rate when computing the mixer step.
+#if NFSU_3DS_EDITION == 3
+ static constexpr unsigned maxEffectHz=48099,maxTrafficHz=48023;
+#else
+ static constexpr unsigned maxEffectHz=48000,maxTrafficHz=48000;
+#endif
  #include "road_audio.h"
  int tyreUpgrade=0,nosUpgrade=0;
  // Older shared packs contain only the stock entries in racefx.bin.
@@ -78,13 +101,13 @@ struct Effects {
 #else
   auto bytes=soundBytes(root+name);
 #endif
-#ifdef __3DS__
+#if defined(__3DS__) && !defined(NFSU_3DS_EDITION)
   if(bytes.empty())bytes=soundBytes(string("sdmc:/3ds/SquareData/v2/")+name);
 #endif
-  if(bytes.size()!=(i==1?245932u:805456u))return false;
+  if(bytes.size()!=(i==1?banks.nitrous:banks.skid))return false;
   uint32_t fingerprint=2166136261u;
   for(auto c:bytes)fingerprint=(fingerprint^c)*16777619u;
-  if(fingerprint!=(i==1?0xc6648de4u:0x93d8dbdfu))return false;
+  if(fingerprint!=(i==1?banks.nitrousHash:banks.skidHash))return false;
   bytes.swap(data);return true;
  }
  void load(const char* path,unsigned level=0,const string& root={},const string& vehicle={},unsigned induction=0,int brand=-1,unsigned traffic=0){
@@ -100,7 +123,8 @@ struct Effects {
   read(&tuning,sizeof tuning);control.configure(variant.empty()?tuning:tune33);
   read(&curves,sizeof curves);
   for(unsigned i=0;i<9;++i){
-   unsigned n;read(&n,4);if(!n||n>1024*1024)throw runtime_error("fx size");
+   unsigned n;read(&n,4);
+   if(!n||n>(i==2?banks.impact:1024*1024))throw runtime_error("fx size");
    if(i>=5&&i!=5+level){if(!f.seekg(n,ios::cur))throw runtime_error("shift seek");continue;}
    vector<uint8_t> data;
    if(!i&&!variant.empty()){
@@ -123,7 +147,7 @@ struct Effects {
    }
    auto bank=audio::parse_abk(data);
    for(auto& a:bank.samples){
-    if(!a.index||a.index>(i==0?4:i==1?3:i==2?42u:i==3?1u:i==4?4u:gearCount)||!a.frames||a.frames>180000||a.channels!=1||a.rate>48000)throw runtime_error("fx sample");
+    if(!a.index||a.index>(i==0?4:i==1?3:i==2?42u:i==3?1u:i==4?4u:gearCount)||!a.frames||a.frames>180000||a.channels!=1||!a.rate||a.rate>maxEffectHz)throw runtime_error("fx sample");
     auto& c=i==0?turbo[a.index]:i==1?gas[a.index]:i==2?hits[a.index]:i==3?scrape:i==4?pavement[a.index]:gears[a.index];
     c.rate=a.rate;c.begin=a.loop_start;c.end=a.loop_end;c.data.resize(a.frames);
     size_t pos=0;

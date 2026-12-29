@@ -15,6 +15,9 @@ from pathlib import Path
 import motion
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import editions
+
 SUFFIX = ".exe" if os.name == "nt" else ""
 STARTERS = ("CIVIC", "MIATA", "PEUGOT", "NEON", "GOLF")
 
@@ -50,6 +53,8 @@ def build(base):
             "-O2",
             "-ffp-contract=off",
             *includes,
+            *(["-DUG_EDITION_ACTORS", "-I" + str(base)]
+              if target == "engines" and (base / "edition_actors.inc").is_file() else []),
             HERE / (target + ".cpp"),
             "-o",
             target + SUFFIX,
@@ -128,7 +133,8 @@ def convert(base, pc):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("pc", "addons", "output", "work"):
-        parser.add_argument("--" + name, type=Path, required=True)
+        parser.add_argument("--" + name, type=Path, required=name != "addons")
+    parser.add_argument("--edition", choices=editions.BANKS)
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run without -O. The mesh converters use assertions.")
@@ -136,7 +142,8 @@ def main():
     work = args.work.resolve()
     base = work / "field"
     rom = work / "romfs"
-    for root in (pc, args.addons.resolve()):
+    inputs = (pc,) if args.addons is None else (pc, args.addons.resolve())
+    for root in inputs:
         if base.resolve().is_relative_to(root) or rom.resolve().is_relative_to(root):
             parser.error("Work directories must be outside the source data")
     if base.exists():
@@ -147,6 +154,9 @@ def main():
     os.environ.update(
         TMP=str(base), TEMP=str(base), TMPDIR=str(base), OPENBLAS_NUM_THREADS="1", GRID_RACERS="4"
     )
+    if args.edition:
+        editions.banks(pc, args.edition)
+        (base / "edition_actors.inc").write_bytes(editions.actors(pc, args.edition))
     build(base)
     convert(base, pc)
     staged = base / "romfs"

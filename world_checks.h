@@ -15,6 +15,21 @@ inline void releasedDriftWheels46(const Wheels& wheels,const Animation& base,Ani
  }
 }
 
+// Only additional console roads decode directly into u16 visibility IDs.
+// Bound their resident table to 8 MiB. The base world keeps its u32 cap.
+#ifdef NFSU_3DS_EDITION
+inline constexpr unsigned maxRoadBatches54=40960;
+static_assert(maxRoadBatches54<=65535);
+#endif
+inline constexpr bool validWorldCounts(unsigned batches,unsigned calls,bool custom){
+#ifdef NFSU_3DS_EDITION
+ if(custom)return batches<=maxRoadBatches54&&calls<=4194304;
+#else
+ (void)custom;
+#endif
+ return batches<=30000&&calls<=3000000;
+}
+
 // Validate before either the compact CPU path or direct PICA fallback.
 template<class B>
 inline bool validWorldBatch(const B& b,const std::uint16_t* elements,unsigned count,unsigned vertices){

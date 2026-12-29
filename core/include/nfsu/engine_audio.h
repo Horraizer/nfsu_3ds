@@ -10,6 +10,21 @@
 
 namespace nfsu::audio {
 
+// Console engine and exhaust samples carry individual tuning rates.
+// Keep the original rate in both mixers, bounded by the source bank set.
+constexpr bool engine_sample_rate(unsigned rate, bool rival) noexcept {
+#if NFSU_3DS_EDITION == 1
+    return rate >= 23965 && rate <= 48031;
+#elif NFSU_3DS_EDITION == 2
+    return rate >= 22050 && rate <= 32028;
+#elif NFSU_3DS_EDITION == 3
+    return rate >= 23879 && rate <= 48155;
+#else
+    return rival ? rate != 0 && rate <= 48000 :
+        rate == 22050 || rate == 32000 || rate == 44100;
+#endif
+}
+
 struct EngineAudioSelection {
     unsigned group = 0, upgrade = 0;
     std::string engine, exhaust;

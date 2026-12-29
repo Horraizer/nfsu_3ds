@@ -16,6 +16,23 @@ class RoadDataTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
 
+    def test_prop_coverage(self):
+        import prepare
+
+        world = self.root / "300/CIVIC/world.bin"
+        entries = [(1303, world), (1304, self.root / "312/MIATA/world.bin")]
+        lists = ["1 701 20 423485682", "1 701 20 423485682"]
+        fixed = (1303, 701, 20, 423485682)
+        other = (1304, 701, 20, 423485682)
+        prepare.check_actor_lists({fixed, other}, entries, lists)
+        with self.assertRaisesRegex(ValueError, r"1303.*300.*CIVIC.*701.*20.*423485682"):
+            prepare.check_actor_lists({other}, entries, lists)
+        with self.assertRaisesRegex(ValueError, r"1304.*312.*MIATA"):
+            prepare.check_actor_lists({fixed, (1304, 701, 20, 1)}, entries, lists)
+        for bad in (lists[:-1], ["1 701 20", lists[1]]):
+            with self.assertRaises(ValueError):
+                prepare.check_actor_lists({fixed, other}, entries, bad)
+
     def test_grid_cache(self):
         # A timed field with a single rival and empty hulls and strings.
         key = "10/CIVIC/field.bin"

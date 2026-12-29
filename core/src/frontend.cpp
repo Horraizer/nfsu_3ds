@@ -52,6 +52,72 @@ FrontendAction FrontendMenu::selected_action() const {
 namespace {
 unsigned word(const unsigned char* p) {return unsigned(p[0])|unsigned(p[1])<<8;}
 unsigned dword(const unsigned char* p) {return word(p)|word(p+2)<<16;}
+
+// Keep the original page keys in the UI maps. Column order is PC, PS2,
+// GameCube and Xbox. Only look up pages in the selected edition's bank.
+constexpr std::size_t page_offset(std::size_t key) {
+    constexpr std::size_t offsets[][4]={
+        {0xb6dc0c, 0x3b4e0c, 0x2cef0c, 0x66968c}, // garagemain.fng
+        {0xb7018c, 0x3b738c, 0x2d148c, 0x66bc0c}, // mu_garage.fng
+        {0xb71e0c, 0x3b900c, 0x2d310c, 0x66d88c}, // mu_garagepartsbrowser.fng
+        {0xb72f8c, 0x3ba18c, 0x2d428c, 0x66ea0c}, // mu_garagerimsbrandbrowser.fng
+        {0xb73c0c, 0x3bae0c, 0x2d4f0c, 0x66f68c}, // mu_garagerimsstylebrowser.fng
+        {0xb74c0c, 0x3bbe0c, 0x2d5f0c, 0x67068c}, // mu_garagerimsbrowser.fng
+        {0xb75b8c, 0x3bcd8c, 0x2d6e8c, 0x67160c}, // mu_garagepaintmod.fng
+        {0xb7680c, 0x3bda0c, 0x2d7b0c, 0x67228c}, // mu_garagesinglevinyl.fng
+        {0xb7750c, 0x3be68c, 0x2d878c, 0x672f0c}, // mu_garagevinylgroup.fng
+        {0xb7828c, 0x3bf40c, 0x2d950c, 0x673c8c}, // mu_garagevinylbrowser.fng
+        {0xb7a40c, 0x3c158c, 0x2db68c, 0x675e0c}, // mu_garagevinyltype.fng
+        {0xb7b18c, 0x3c230c, 0x2dc40c, 0x676b8c}, // mu_garagevinyllayerv2.fng
+        {0xb7e48c, 0x3c548c, 0x2df58c, 0x679d0c}, // mu_garagepartschoosevisual.fng
+        {0xb7fc8c, 0x3c6c8c, 0x2e0d8c, 0x67b50c}, // mu_garagepartscategoryvisual.fng
+        {0xb80a8c, 0x3c7a8c, 0x2e1b8c, 0x67c30c}, // mu_garageperformancecategory.fng
+        {0xb8180c, 0x3c880c, 0x2e290c, 0x67d08c}, // mu_garageperformancetuner.fng
+        {0xb82d8c, 0x3c9d8c, 0x2e3e8c, 0x67e60c}, // mu_garageperformancebrand.fng
+        {0xb84f8c, 0x3cbf8c, 0x2e608c, 0x68080c}, // mu_performancestats.fng
+        {0xbb5d8c, 0x3fca0c, 0x316b0c, 0x6b128c}, // ls_splash.fng
+        {0xbbdb0c, 0x404f0c, 0x31f00c, 0x6b978c}, // mu_ug_choosecareercar.fng
+        {0xbbe50c, 0x40590c, 0x31fa0c, 0x6ba18c}, // mu_ug_tradecareercar.fng
+        {0xbbf10c, 0x40650c, 0x32060c, 0x6bad8c}, // mu_ug_tradecarconfirm.fng
+        {0xbc000c, 0x40740c, 0x32150c, 0x6bbc8c}, // mu_ug_magazinescreen.fng
+        {0xbc228c, 0x40968c, 0x32378c, 0x6bdf0c}, // mu_ug_mapscreen.fng
+        {0xbc368c, 0x40aa8c, 0x324b8c, 0x6bf30c}, // mu_ug_eventbriefing.fng
+        {0xbc528c, 0x40c50c, 0x32660c, 0x6c0d8c}, // mu_ug_explained.fng
+        {0xbc640c, 0x40d68c, 0x32778c, 0x6c1f0c}, // mu_ug_rankscreen.fng
+        {0xbc818c, 0x40f40c, 0x32950c, 0x6c3c8c}, // mu_ug_statsscreen.fng
+        {0xbca10c, 0x41138c, 0x32b48c, 0x6c5c0c}, // mu_ug_undergroundmenu.fng
+        {0xbcf70c, 0x41698c, 0x330a8c, 0x6cb20c}, // mu_ug_junkmangiveth.fng
+        {0xbd0d0c, 0x41800c, 0x33210c, 0x6cc88c}, // mu_ug_samanthagiveth.fng
+        {0xbd388c, 0x41ac0c, 0x334d0c, 0x6cf48c}, // mu_horizontalbrowserback.fng
+        {0xbd468c, 0x41ba0c, 0x335b0c, 0x6d028c}, // mu_trackmapscroller.fng
+        {0xbdf40c, 0x42578c, 0x33f88c, 0x6da00c}, // pc_loadsave.fng
+        {0xbe4c0c, 0x42ac0c, 0x344d0c, 0x6df48c}, // pc_colorpicker.fng
+        {0xbec98c, 0x43280c, 0x34c90c, 0x6e708c}, // mu_main_pc.fng
+        {0xbfb88c, 0x44178c, 0x35b88c, 0x6f600c}, // mu_garagedecals_zone.fng
+        {0xbfc50c, 0x44240c, 0x35c50c, 0x6f6c8c}, // mu_garagedecals_size.fng
+        {0xbfd18c, 0x44308c, 0x35d18c, 0x6f790c}, // mu_garagedecals_slot.fng
+        {0xbfde0c, 0x443d0c, 0x35de0c, 0x6f858c}, // mu_garagedecals_brand.fng
+        {0xbff68c, 0x44558c, 0x35f68c, 0x6f9e0c}, // mu_garagedecals_choosedecal.fng
+        {0xc0060c, 0x44650c, 0x36060c, 0x6fad8c}, // mu_garageaccessoriescategory.fng
+        {0xc35b8c, 0x479d8c, 0x393e8c, 0x72e60c}, // dummymagazine.fng
+        {0xc3680c, 0x47aa0c, 0x394b0c, 0x72f28c}, // dummymagazineback.fng
+        {0xc3838c, 0x47c58c, 0x39668c, 0x730e0c}, // mu_ug_magazinegiveth.fng
+        {0x21cd8c, 0x131f0c, 0xe528c, 0x1a590c}, // genericdialog.fng
+        {0x21dd8c, 0x132f0c, 0xe628c, 0x1a690c}, // genericokdialog.fng
+        {0x238c08, 0x142f08, 0xf6288, 0x1b6908}, // chyron.fng
+        {0x161e0c, 0xd620c, 0x9bf0c, 0x1a4e0c}, // postraceresults.fng
+        {0x16368c, 0xd7a8c, 0x9d78c, 0x1a668c}, // postracestats.fng
+        {0x164f0c, 0xd930c, 0x9f00c, 0x1a7f0c}, // postracemenu.fng
+        {0x16670c, 0xdaa8c, 0xa078c, 0x1a968c}, // rewardpopup.fng
+        {0x16708c, 0xdb40c, 0xa110c, 0x1aa00c}, // styleanimator.fng
+        {0x16828c, 0xdc58c, 0xa228c, 0x1ab18c}, // mu_postraceconfirm.fng
+        {0x173b0c, 0xe7b8c, 0xad88c, 0x1b678c}, // mu_pauseconfirm.fng
+        {0x175e0c, 0xe858c, 0xae28c, 0x1b718c}, // mu_pause.fng
+    };
+    for(const auto& row:offsets)if(row[0]==key)return row[retail_bank::edition];
+    throw std::runtime_error("unknown frontend page");
+}
+
 // Bound the complete compressed input before passing a pointer to the decoder.
 bool unpack_ui(const std::vector<unsigned char>& image,std::size_t at,std::uint32_t limit,
                std::vector<unsigned char>& decoded,std::size_t& used,std::string& error) {
@@ -209,7 +275,15 @@ Object decode_ui_object(const std::vector<unsigned char>& fng,std::size_t pos,bo
                 else if(!std::memcmp(tag,"SH",2) && size==4) o.language=dword(v);
                 else if(!std::memcmp(tag,"Sj",2) && size==4) o.justification=dword(v);
                 else if(!std::memcmp(tag,"Sw",2) && size==4) o.wrap_width=dword(v);
-                else if(!std::memcmp(tag,"St",2)) {for(unsigned i=0;i+1<size && word(v+i);i+=2) {if(word(v+i)>126) throw std::runtime_error("non-ASCII menu label");o.text+=char(word(v+i));}}
+                else if(!std::memcmp(tag,"St",2)) {
+                    for(unsigned i=0;i+1<size && word(v+i);i+=2) {
+                        const auto c=word(v+i);
+                        // Sign-extended copyright symbol in the console splash.
+                        if(retail_bank::console && c==0xffa9)o.text+="(c)";
+                        else if(c>126)throw std::runtime_error("non-ASCII menu label");
+                        else o.text+=char(c);
+                    }
+                }
                 else if(!std::memcmp(tag,"SA",2) && size>=64) {
                     for(unsigned i=0;i<4;++i) o.color[i]=dword(v+i*4);
                     o.x=real(v+28);o.y=real(v+32);o.z=real(v+36);o.qx=real(v+40);o.qy=real(v+44);o.qz=real(v+48);o.qw=real(v+52);
@@ -1200,11 +1274,11 @@ bool FrontendArt::load_assets(const std::filesystem::path& root,std::string& err
             issues.clear();if(!load_race_image(root/name,bytes,issues,limits)) throw std::runtime_error(std::string(name)+": unreadable frontend input");
         };
         read_image("FrontEnd/FrontB.lzc",front);
-        if(retail_hash_mismatch(front, "94A714D1E8E3BEF7F77AEDCEE4FDC6350E285B06059B92D392687710E64E5D77")) throw std::runtime_error("frontend identity mismatch");
-        // The exact installed MU_Main_PC compressed package, authenticated by
+        if(retail_hash_mismatch(front, retail_bank::front)) throw std::runtime_error("frontend identity mismatch");
+        // The selected MU_Main_PC compressed package, authenticated by
         // its enclosing image. Decompression is bounded by load_race_image's
         // shared in-memory image decoder.
-        constexpr std::size_t off=0xbec98c;
+        constexpr std::size_t off=page_offset(0xbec98c);
         if(front.size()<off+16 || std::memcmp(front.data()+off,"JDLZ",4)) throw std::runtime_error("main menu FNG absent");
         std::vector<unsigned char> fng;std::size_t unused=0;
         if(!unpack_ui(front,off,16*1024*1024,fng,unused,error)) throw std::runtime_error("main menu FNG decode failed");
@@ -1214,12 +1288,14 @@ bool FrontendArt::load_assets(const std::filesystem::path& root,std::string& err
             Object o=decode_ui_object(fng,pos);
             out.objects.push_back(std::move(o));pos+=15+n;
         }
-        if(out.objects.size()!=161) throw std::runtime_error("main menu object count changed");
+        // The console packages omit the PC mouse tag.
+        if(out.objects.size()!=(retail_bank::console?160U:161U)) throw std::runtime_error("main menu object count changed");
         read_image("Global/GLOBALB.BUN",global);
-        if(retail_hash_mismatch(global, "39DF38FAC2BE7CA0F0D0A92E0113CAAEDA5B1C60E14436C612B3D0874AFC8DB9")) throw std::runtime_error("original global frontend identity mismatch");
+        if(retail_hash_mismatch(global, retail_bank::global)) throw std::runtime_error("original global frontend identity mismatch");
         // Authenticated uncompressed Chyron.fng object package in GLOBALB.
         // Its resource list binds font0, EA logo1, White16x16=2,45Corner=3.
-        for(std::size_t pos=0x23912c;pos<0x23b640;) {
+        constexpr auto chyron=page_offset(0x238c08);
+        for(std::size_t pos=chyron+0x524;pos<chyron+0x2a38;) {
             if(pos+16>global.size() || std::memcmp(global.data()+pos,"FOb\xEA",4))
                 throw std::runtime_error("original Chyron object package absent");
             const auto outer=dword(global.data()+pos+4);
@@ -1228,7 +1304,9 @@ bool FrontendArt::load_assets(const std::filesystem::path& root,std::string& err
         }
         read_image("Global/GLOBALA.BUN",font_global);
         read_image("Languages/English.bin",language);read_image("Languages/LanguageTextures.bin",language_textures);
-        if(retail_hash_mismatch(font_global, "1502D9305F37E51503D4C4E57CAE32890059497AC450FEEE6D72B50323568953")) throw std::runtime_error("original global font identity mismatch");
+        if(retail_hash_mismatch(font_global, retail_bank::fonts)) throw std::runtime_error("original global font identity mismatch");
+        if(retail_bank::console && retail_hash_mismatch(language_textures,retail_bank::language_textures))
+            throw std::runtime_error("frontend language textures identity mismatch");
         read_ui_font(font_global,"conduitmditc_tt21i",out.large,out.large_hash);
         read_ui_font(language,"conduitmditc_tt14i",out.small,out.small_hash);
         const UiTextureBank front_bank(front),global_bank(global),font_global_bank(font_global),
@@ -1329,8 +1407,13 @@ void post_state(Object& o,const unsigned char* p,std::size_t length,const char* 
     }
 }
 }
-// Original MU_Pause_PC, MU_PauseConfirm and PC_LoadSave object packages.
+// MU_Pause includes a corner sprite before the small font on consoles.
 namespace {
+std::vector<unsigned> pause_resources(unsigned large,unsigned small) {
+    if(retail_bank::console)return {0xe2a5c626U,large,0x1abedeb1U,small};
+    return {0xe2a5c626U,large,small};
+}
+
 DialogArt read_dialog(const std::vector<unsigned char>& image,std::size_t at,std::vector<unsigned> resources,
     const std::function<std::string(unsigned,const std::string&)>& label,std::string& error) {
     if(at+16>image.size())throw std::runtime_error("dialog package absent");
@@ -1354,23 +1437,31 @@ DialogArt read_dialog(const std::vector<unsigned char>& image,std::size_t at,std
 }
 void FrontendArt::decode_startup_splash(const std::filesystem::path& root,
                                        const std::vector<unsigned char>& front,std::string& error) {
-    // LS_Splash_PC.fng in the authenticated FrontB image.
-    const auto art=read_dialog(front,0xbb5d8c,{},
+    constexpr bool console=retail_bank::console;
+    const auto art=read_dialog(front,page_offset(0xbb5d8c),{},
         [](unsigned,const std::string& fallback){return fallback;},error);
     auto& p=*impl_;
     for(auto object:art.objects) {
         const auto& script=art.scripts.at(object.id);
         post_state(object,script.data(),script.size(),"Init");
-        if(object.name=="LS_Splash_PC")p.splash_picture=std::move(object);
-        else if(object.name=="mouse_click") {
+        if(object.name==(console?"mainmenu_logo_graphic":"LS_Splash_PC"))p.splash_picture=std::move(object);
+        else if(object.name==(console?"start_click":"mouse_click")) {
             p.splash_prompt=std::move(object);
             p.splash_prompt_script=script;
         }
     }
+    if(console) {
+        // start_click is positioned relative to its group, unlike mouse_click.
+        const auto group=std::find_if(art.objects.begin(),art.objects.end(),[&](const auto& o){
+            return o.id==p.splash_prompt.parent && o.type==5;
+        });
+        if(group==art.objects.end())throw std::runtime_error("missing splash prompt group");
+        p.splash_prompt.x+=group->x;p.splash_prompt.y+=group->y;
+    }
     if(p.splash_picture.type!=1||p.splash_prompt.type!=2||
-       !texture(front,bin_hash("LS_SPLASH_PC"),p.startup_splash,error))
+       !texture(front,bin_hash(console?"LS_SPLASH":"LS_SPLASH_PC"),p.startup_splash,error))
         throw std::runtime_error("original startup splash artwork absent");
-    load_enhanced_art(root,bin_hash("LS_SPLASH_PC"),p.startup_splash);
+    if(!console)load_enhanced_art(root,bin_hash("LS_SPLASH_PC"),p.startup_splash);
 #if defined(__vita__) || defined(__3DS__)
     p.title_background={};
 #endif
@@ -1429,14 +1520,14 @@ bool FrontendArt::load_profile_pages(const std::filesystem::path& root,std::stri
     try {
         std::vector<unsigned char> image,language;std::vector<RaceTableIssue> issues;
         if(!load_race_image(root/"FrontEnd/FrontB.lzc",image,issues)||
-           retail_hash_mismatch(image, "94A714D1E8E3BEF7F77AEDCEE4FDC6350E285B06059B92D392687710E64E5D77"))throw std::runtime_error("profile art identity mismatch");
+           retail_hash_mismatch(image, retail_bank::front))throw std::runtime_error("profile art identity mismatch");
         if(!load_race_image(root/"Languages/English.bin",language,issues))throw std::runtime_error("profile language unreadable");
         decode_profiles(image,language,error);
         error.clear();return true;
     }catch(const std::exception& e){error=e.what();return false;}
 }
 void FrontendArt::decode_profiles(const std::vector<unsigned char>& image,const std::vector<unsigned char>& language,std::string& error) {
-    if(language.size()<24 || retail_hash_mismatch(language, "6CBAB64235523149B95966B1844CDCA9FB858744126F8D9AD10E72C921AB8790"))throw std::runtime_error("profile language identity mismatch");
+    if(language.size()<24 || retail_hash_mismatch(language, retail_bank::english))throw std::runtime_error("profile language identity mismatch");
     const auto label=[&](unsigned hash,const std::string& fallback) {
         const auto count=dword(language.data()+12),table=dword(language.data()+16),strings=dword(language.data()+20);
         if(table>language.size()-8 || count>(language.size()-8-table)/8 || strings>language.size()-8)
@@ -1457,8 +1548,10 @@ void FrontendArt::decode_profiles(const std::vector<unsigned char>& image,const 
     if(!menu.seekg(layout50::menu_offset) ||
        !menu.read(reinterpret_cast<char*>(settings33.data()),settings33.size()))
         throw std::runtime_error("settings layout unreadable");
-    impl_->dialogs[0]=read_dialog(settings33,0,{0xe2a5c626U,impl_->large_hash,impl_->small_hash},label,error);
-    impl_->dialogs[2]=read_dialog(image,0xbdf40c,{impl_->large_hash,0xe2a5c626U,0x1abedeb1U},label,error);
+    if(retail_bank::console && retail_hash_mismatch(settings33,retail_bank::pause))
+        throw std::runtime_error("settings layout edition mismatch");
+    impl_->dialogs[0]=read_dialog(settings33,0,pause_resources(impl_->large_hash,impl_->small_hash),label,error);
+    impl_->dialogs[2]=read_dialog(image,page_offset(0xbdf40c),{impl_->large_hash,0xe2a5c626U,0x1abedeb1U},label,error);
 }
 void FrontendArt::Impl::draw_dialog(Canvas canvas,unsigned page,const PostRaceValues& values,unsigned selected,unsigned tick,unsigned fade_out)const {
     const auto& art=dialogs.at(page);auto objects=art.objects;
@@ -1726,11 +1819,11 @@ bool FrontendArt::load_post_race(const std::filesystem::path& root,std::string& 
         if(impl_->textures.empty())throw std::runtime_error("post-race needs resident frontend fonts");
         std::vector<unsigned char> image;std::vector<RaceTableIssue> issues;
         if(!load_race_image(root/"Global/INGAMEB.BUN",image,issues) ||
-           retail_hash_mismatch(image, "044724AB4C167831587E80F29961A1E7D8404C9DD5266533F3563C555A997299"))
+           retail_hash_mismatch(image, retail_bank::ingame))
             throw std::runtime_error("post-race input identity mismatch");
         std::vector<unsigned char> language;
         if(!load_race_image(root/"Languages/English.bin",language,issues) ||
-           language.size()<24 || retail_hash_mismatch(language, "6CBAB64235523149B95966B1844CDCA9FB858744126F8D9AD10E72C921AB8790"))
+           language.size()<24 || retail_hash_mismatch(language, retail_bank::english))
             throw std::runtime_error("post-race language identity mismatch");
         const auto label=[&](unsigned hash,const std::string& fallback) {
             const auto count=dword(language.data()+12),table=8+dword(language.data()+16),strings=8+dword(language.data()+20);
@@ -1747,7 +1840,7 @@ bool FrontendArt::load_post_race(const std::filesystem::path& root,std::string& 
         std::array<std::map<unsigned,std::vector<unsigned char>>,5> scripts;
         const std::size_t offsets[]={0x164f0c,0x16368c,0x161e0c,0x16708c,0x16670c};
         for(unsigned page=0;page<5;++page) {
-            const auto at=offsets[page];std::vector<unsigned char> fng;std::size_t used=0;
+            const auto at=page_offset(offsets[page]);std::vector<unsigned char> fng;std::size_t used=0;
             if(!unpack_ui(image,at,1024*1024,fng,used,error))
                 throw std::runtime_error("post-race FNG decode failed");
             for(std::size_t pos=0;pos+16<=fng.size();++pos) {
@@ -1757,6 +1850,8 @@ bool FrontendArt::load_post_race(const std::filesystem::path& root,std::string& 
                 std::vector<unsigned char> bytes(fng.begin()+pos,fng.begin()+pos+16+n);
                 const unsigned clipped=n+8;std::memcpy(bytes.data()+4,&clipped,4);
                 auto o=decode_ui_object(bytes,0);
+                // Console PostRaceMenu orders the first resources small, large, white.
+                if(retail_bank::console && !page && o.resource<3)o.resource=(o.resource+2)%3;
                 const auto* script=fng.data()+pos+16+n;const auto length=outer-n-8;
                 scripts[page][o.id]=std::vector<unsigned char>(script,script+length);
                 post_state(o,script,length,"Init");
@@ -1789,9 +1884,11 @@ bool FrontendArt::load_post_race(const std::filesystem::path& root,std::string& 
         }
         if(thresholds.empty())throw std::runtime_error("style reward thresholds missing");
         impl_->style_thresholds=std::move(thresholds);
-        impl_->dialogs[0]=read_dialog(image,0x175e0c,{0xe2a5c626U,impl_->large_hash,impl_->small_hash},label,error);
-        impl_->dialogs[1]=read_dialog(image,0x173b0c,{0xe2a5c626U,0x1abedeb1U,bin_hash("NFSU_LOGO"),impl_->large_hash},label,error);
-        impl_->dialogs[3]=read_dialog(image,0x16828c,{impl_->large_hash,0xe2a5c626U,0x1abedeb1U,bin_hash("NFSU_LOGO")},label,error);
+        impl_->dialogs[0]=read_dialog(image,page_offset(0x175e0c),pause_resources(impl_->large_hash,impl_->small_hash),label,error);
+        impl_->dialogs[1]=read_dialog(image,page_offset(0x173b0c),{0xe2a5c626U,0x1abedeb1U,bin_hash("NFSU_LOGO"),impl_->large_hash},label,error);
+        auto confirm=impl_->dialogs[1].resources;
+        if(!retail_bank::console)std::rotate(confirm.begin(),confirm.end()-1,confirm.end());
+        impl_->dialogs[3]=read_dialog(image,page_offset(0x16828c),std::move(confirm),label,error);
         impl_->post_objects=std::move(pages);impl_->post_scripts=std::move(scripts);error.clear();return true;
     }catch(const std::exception& e){error=e.what();return false;}
 }

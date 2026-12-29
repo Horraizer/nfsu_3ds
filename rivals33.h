@@ -38,7 +38,7 @@ struct RivalAudio {
     if(reuse)continue;
     auto b=audio::parse_abk(bytes);
     for(const auto& s:b.samples){
-     if(!s.rate||s.rate>48000||s.channels!=1||!s.index||s.index>4||!s.frames||s.frames>250000)
+     if(!audio::engine_sample_rate(s.rate,true)||s.channels!=1||!s.index||s.index>4||!s.frames||s.frames>250000)
        throw runtime_error("engine format");
      auto& c=sound->clip[k][s.index-1];c.data.resize(s.frames);size_t done=0;
      audio::decode_bank_sample(bytes,s,[&](const uint8_t* p,size_t m){

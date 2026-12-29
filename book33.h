@@ -1,5 +1,6 @@
 #pragma once
 #include "nfsu/lz4_block.h"
+#include "finish33.h"
 struct Book33 {
  struct Layer{u32 key,model,offset,length;};
  static inline constexpr Layer catalog[]={
@@ -15,8 +16,16 @@ struct Book33 {
  }
  bool layer(ifstream& in,unsigned side,u32 key,u32 model){
   for(const auto& item:catalog)if(item.key==key&&item.model==model){
-   vector<u8> data(item.length),pixels(256*256*2);
-   if(!in.seekg(item.offset)||!in.read((char*)data.data(),data.size())||
+#ifdef NFSU_3DS_EDITION
+   std::uint32_t span[2];
+   if(!archive54::span(in,"BK54",std::size(catalog),unsigned(&item-catalog),span)||
+      span[1]>256*256*2+4096)return false;
+   const auto offset=span[0],length=span[1];
+#else
+   const auto offset=item.offset,length=item.length;
+#endif
+   vector<u8> data(length),pixels(256*256*2);
+   if(!in.seekg(offset)||!in.read((char*)data.data(),data.size())||
       !nfsu::expand_lz4_block(data,pixels))return false;
    auto& t=page[side];
    if(!C3D_TexInit(&t,256,256,GPU_RGBA4))return false;

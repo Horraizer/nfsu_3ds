@@ -126,9 +126,11 @@ WORLD_DIGEST = "af3b5cffbe4f3b48cd97995c8ad3f81e57ae194537b0e2fb8a29744851dd878c
 ROMFS_DIGEST = "d21771e67d38bae5e14b1f7810941b5f3618a07acf7cda005b58cb43be125ad2"
 
 
-def validate_romfs(romfs):
+def validate_romfs(romfs, edition=None):
     files = [p for group in ("dir31", "detail40", "sight") for p in (romfs / group).glob("*.bin")]
     files.extend([romfs / "uv33.bin", romfs / "olympic30.bin"])
+    if edition:
+        files.append(romfs / "props54.bin")
     digest = hashlib.sha256()
     for path in sorted(files, key=lambda p: p.relative_to(romfs).as_posix()):
         name = path.relative_to(romfs).as_posix()
@@ -139,7 +141,11 @@ def validate_romfs(romfs):
             + struct.pack("<I", len(data))
             + hashlib.sha256(data).digest()
         )
-    if digest.hexdigest() != ROMFS_DIGEST:
+        if not data:
+            raise ValueError(f"Empty road RomFS component {name}")
+    if edition and len(files) != 75:
+        raise ValueError("Incomplete road RomFS")
+    if not edition and digest.hexdigest() != ROMFS_DIGEST:
         raise ValueError(f"Unexpected road RomFS content: {digest.hexdigest()}")
     print(f"Verified {len(files)} road RomFS files", flush=True)
 
@@ -171,17 +177,23 @@ def validate_cache(names, directory):
     print(f"Verified {len(hashes)} cached grid members", flush=True)
 
 
-def assemble(names, source, folder, work, gear):
+def assemble(names, source, folder, work, gear, edition=None):
+    if edition:
+        # Names and order form the shared runtime ABI. Every length and
+        # page address comes from this edition's own fresh assets.
+        names = {key: source(key).stat().st_size for key in names}
+        if len(names) != 5179 or any(not 0 < n <= 0x7fffffff for n in names.values()):
+            raise ValueError("Invalid console road directory")
     folder.mkdir(parents=True, exist_ok=True)
     # A failed comparison must not replace an existing valid SD pack.
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         staged = Path(tmp)
-        write_archive(names, source, staged, work, gear)
+        write_archive(names, source, staged, work, gear, edition)
         for name in ("roads30.bin", "routes30.bin"):
             (staged / name).replace(folder / name)
 
 
-def write_archive(names, source, folder, work, gear):
+def write_archive(names, source, folder, work, gear, edition=None):
     pack = folder / "roads30.bin"
     index = folder / "routes30.bin"
     library = load_lz4()
@@ -208,10 +220,13 @@ def write_archive(names, source, folder, work, gear):
             if digest not in unique:
                 unique[digest] = pages.append(data, name.count("/") == 1)
         pages.flush()
-        validate_content(names, digests, True)
-        validate_content(names, digests, False)
+        if not edition:
+            validate_content(names, digests, True)
+            validate_content(names, digests, False)
         for name, size in names.items():
             parts = unique[digests[name]]
+            if not 0 < len(parts) <= min(size, 65535):
+                raise ValueError(f"Invalid page count for {name}")
             rows.append(ROW.pack(size, out.tell(), len(parts)))
             lines.append(f'{{"{name}",{size}u,{out.tell()}u,{len(parts)}u}},\n')
             pages.write_table(parts)

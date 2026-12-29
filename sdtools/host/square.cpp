@@ -1,3 +1,4 @@
+#include "../texture_bytes.h"
 #include <fstream>
 #include <algorithm>
 #include <array>
@@ -73,8 +74,7 @@ int main(int argc,char**argv) try {
     if(key.tex!=kNoHandle){
      auto& tr=res.at(key.tex);
      w=tr.texture.width;y=tr.texture.height;fmt=U(tr.texture.format);
-     if(!w||!y||!tr.data)throw std::runtime_error("texture");
-     blob.assign(tr.data,tr.data+tr.bytes);
+     texture_bytes(tr, blob);
     }
     U hdr[]={w,y,fmt};blob.insert(blob.begin(),(unsigned char*)hdr,(unsigned char*)(hdr+3));textures.push_back(std::move(blob));
    }

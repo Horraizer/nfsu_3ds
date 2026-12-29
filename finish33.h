@@ -11,17 +11,38 @@ static constexpr auto stylePath46="reward:/styles.bin";
 #else
 static constexpr auto stylePath46="romfs:/styles.bin";
 #endif
+#ifdef NFSU_3DS_EDITION
+// Console LZ4 spans depend on the actual source pixels. The small directory
+// at the end of each archive follows the same key order as its catalog.
+// Read just the row being drawn, keeping the large vinyl table off the heap.
+namespace archive54 {
+template<std::size_t Words>
+bool span(std::ifstream& in,const char (&tag)[5],unsigned count,unsigned index,
+          std::uint32_t (&row)[Words]){
+ if(index>=count||!in.seekg(0,std::ios::end))return false;
+ const std::streamoff size=in.tellg();
+ const auto bytes=std::uint64_t(count)*sizeof row+8;
+ if(size<8||size>0x7fffffff||bytes>std::uint64_t(size))return false;
+ const auto end=unsigned(size)-unsigned(bytes);
+ std::uint32_t entries=0;char magic[4];
+ if(!in.seekg(size-8)||!in.read(reinterpret_cast<char*>(&entries),4)||
+    !in.read(magic,4)||entries!=count||std::memcmp(magic,tag,4))return false;
+ if(!in.seekg(end+index*sizeof row)||!in.read(reinterpret_cast<char*>(row),sizeof row))return false;
+ return row[0]<end&&row[1]&&row[1]<=end-row[0];
+}
+}
+#endif
 namespace films33 {
 using Word=std::uint32_t;
 using Pixel=std::uint16_t;
 struct Entry {const char* car;Word key,offset,size,raw;bool remap;bool extra=false;};
-static const Entry* find(const std::string& car,Word key){
- static const Entry base[]={
+inline constexpr Entry base[]={
 #include "films33.inc"
- };
- static const Entry reward[]={
+};
+inline constexpr Entry reward[]={
 #include "films46.inc"
- };
+};
+static const Entry* find(const std::string& car,Word key){
  auto lookup=[&](const auto& table)->const Entry*{
  unsigned lo=0,hi=std::size(table);
  while(lo<hi){
@@ -67,7 +88,18 @@ inline Pixel shade(Pixel dest,Word src,const Word* colors){
  }
  return Pixel(rgb);
 }
-inline bool draw(std::ifstream& in,const Entry& row,Pixel* out,const Word* colors){
+inline bool draw(std::ifstream& in,const Entry& selected,Pixel* out,const Word* colors){
+#ifdef NFSU_3DS_EDITION
+ // find() returns the catalog entry itself. Shared payloads may have
+ // different row numbers even when they resolve to the same span.
+ const auto* first=selected.extra?reward:base;
+ const auto count=selected.extra?std::size(reward):std::size(base);
+ Word meta[4];
+ if(!archive54::span(in,"LY54",count,unsigned(&selected-first),meta)||meta[3]>1)return false;
+ Entry row=selected;row.offset=meta[0];row.size=meta[1];row.raw=meta[2];row.remap=meta[3]!=0;
+#else
+ const auto& row=selected;
+#endif
  if(!row.size||!row.raw||(row.raw&3)||row.raw>2097152||row.size>2097152)return false;
  std::vector<unsigned char> code(row.size),raw(row.raw);
  if(!in.seekg(row.offset)||!in.read((char*)code.data(),code.size())||!nfsu::expand_lz4_block(code,raw))return false;

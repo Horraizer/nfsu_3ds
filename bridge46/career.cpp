@@ -67,8 +67,8 @@ bool CareerCatalog::load(const std::filesystem::path& root,std::string& error) {
         if(!load_race_image(root/"Global/GLOBALB.BUN",global,issues))return refuse(error,"career car table unavailable");
         const auto cars=parse_car_type_table(global.data(),global.size());
         if(!cars.ok())return refuse(error,"career car table malformed");
-        if(retail_hash_mismatch(image, "94A714D1E8E3BEF7F77AEDCEE4FDC6350E285B06059B92D392687710E64E5D77") ||
-           retail_hash_mismatch(global, "39DF38FAC2BE7CA0F0D0A92E0113CAAEDA5B1C60E14436C612B3D0874AFC8DB9"))
+        if(retail_hash_mismatch(image, retail_bank::front) ||
+           retail_hash_mismatch(global, retail_bank::global))
             return refuse(error,"career retail identity mismatch");
         const auto info_tracks=parse_track_info_table(global.data(),global.size());
         if(!info_tracks.ok())return refuse(error,"career statistics track table unavailable");
@@ -153,7 +153,7 @@ bool CareerCatalog::load(const std::filesystem::path& root,std::string& error) {
         //not extra cash. Kind4 exits without a message in49E676.
         std::vector<unsigned char> language;
         if(!load_race_image(root/"Languages/English.bin",language,issues) ||
-           language.size()<24 || retail_hash_mismatch(language, "6CBAB64235523149B95966B1844CDCA9FB858744126F8D9AD10E72C921AB8790"))
+           language.size()<24 || retail_hash_mismatch(language, retail_bank::english))
             return refuse(error,"career reward language identity mismatch");
         const std::size_t count_strings=u32(language.data()+12),table_strings=8+u32(language.data()+16),strings=8+u32(language.data()+20);
         if(table_strings>language.size()||count_strings>(language.size()-table_strings)/8||strings>language.size())

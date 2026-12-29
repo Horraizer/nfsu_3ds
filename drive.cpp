@@ -377,7 +377,7 @@ static bool load(){
   }return true;};
  Header h;
  if(!read(&h,sizeof h)||h.magic!=0x324c5351||h.path<16||h.path>8192||!h.snaps||h.snaps>2048||
-    h.batches>30000||h.calls>3000000||h.vertices>2000000||h.indices>4100000||h.cars>1024)return false;
+    !validWorldCounts(h.batches,h.calls,customWorld)||h.vertices>2000000||h.indices>4100000||h.cars>1024)return false;
  boot(7);path.resize(h.path);snaps.resize(h.snaps);batches.resize(h.batches);cars.resize(h.cars);if(customWorld)wideIds.resize(h.calls);else seq.resize(h.calls);
  if(!read(path.data(),h.path*sizeof(Way))||!read(snaps.data(),h.snaps*sizeof(Snap))||
     !read(batches.data(),sizeof(Batch)*h.batches)||!read(cars.data(),4*h.cars) )return false;
@@ -454,7 +454,14 @@ static bool load(){
  careerTrace("loading33 glints %u",roadKey);
 #endif
  if(!glints.load()){careerTrace("glints failed");return false;}
- if(!wideUv.load()){wideUv.release();careerTrace("uv33 fallback road=%u",roadKey);}
+ if(!wideUv.load()){
+  wideUv.release();
+#ifdef NFSU_3DS_EDITION
+  careerTrace("uv33 invalid road=%u",roadKey);return false;
+#else
+  careerTrace("uv33 fallback road=%u",roadKey);
+#endif
+ }
  cityClip.init(h.vertices);resident22.load();textureDraw22.setup();note("available",linearSpaceFree());
  return true;
 }
@@ -986,8 +993,13 @@ struct StaticDraws {
    pass=mode;
   }
   if(lastTex!=t){
+#ifdef NFSU_3DS_EDITION
+   const bool extra=b.bank==StreamProps46::bank&&t>=tex.size();
+   C3D_TexBind(0,extra?&streamProps.images[texMask-t]:alternate?&direction31.images[t]:&tex[t]);lastTex=t;
+#else
    const bool extra=b.bank==StreamProps46::bank&&streamProps.extra.data&&t==StreamProps46::extraSlot;
    C3D_TexBind(0,extra?&streamProps.extra:alternate?&direction31.images[t]:&tex[t]);lastTex=t;
+#endif
   }
   ++cost.draws;cost.tris+=b.n/3;
   C3D_DrawElements(GPU_TRIANGLES,b.n,C3D_UNSIGNED_SHORT,data+b.first);

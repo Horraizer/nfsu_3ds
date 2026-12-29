@@ -88,16 +88,20 @@ void symbols(const filesystem::path& root, const CareerCatalog& catalog) {
         keys.insert(bin_hash("CARSELECT_MANUFACTURER_"+car.brand));
 
     auto frontend = image(root/"FrontEnd/FrontB.lzc");
-    UiTextureBank bank(frontend);
     ofstream out("symbols.raw",ios::binary);
     out.exceptions(ios::failbit | ios::badbit);
     for (uint32_t key : keys) {
         Image icon;
-        if (!bank.read(key,icon,error) || icon.width!=128 || icon.height!=64 ||
-            icon.rgba.size()!=128*64*4)
+        if (!texture(frontend,key,icon,error) || (icon.width!=128 && icon.width!=64) ||
+            (icon.height!=64 && icon.height!=32) || icon.rgba.size()!=icon.width*icon.height*4)
             throw runtime_error("Invalid icon " + to_string(key) + " " + error);
         out.write(reinterpret_cast<const char*>(&key),sizeof key);
-        out.write(reinterpret_cast<const char*>(icon.rgba.data()),icon.rgba.size());
+        // The atlas packer consumes 128x64 and filters to 64x32. A native
+        // 64x32 icon already has the target resolution, so repeat its pixels.
+        for (unsigned y=0; y<64; ++y) for (unsigned x=0; x<128; ++x) {
+            auto i=(y*icon.height/64)*icon.width+x*icon.width/128;
+            out.write(reinterpret_cast<const char*>(icon.rgba.data()+4*i),4);
+        }
     }
     out.close();
 }

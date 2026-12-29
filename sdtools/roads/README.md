@@ -12,9 +12,9 @@ The Python dependencies are NumPy and SciPy. Set LZ4_LIBRARY to the host
 LZ4 shared library if the loader cannot find it. The host and player use
 the same fixed-width little-endian layouts.
 
-    py -3.12 -B sdtools/roads/prepare.py --pc PC --addons ADDONS --output OUT --work WORK
+    py -3.12 -B sdtools/roads/prepare.py --pc PC --output OUT --work WORK
 
-Use the same WORK and OUT as the preceding stages. The common --addons
+Use the same WORK and OUT as the preceding stages. The optional --addons
 argument identifies the protected input directory. These road converters
 use no add-on content. The required prior outputs are as follows.
 
@@ -34,7 +34,7 @@ WORK/routes30.inc is a host diagnostic and is not needed on the SD card.
 
 The slowest stage can be reused from a private local work directory.
 
-    py -3.12 -B sdtools/roads/prepare.py --pc PC --addons ADDONS --output OUT --work WORK --reuse-grids PREVIOUS/worlds
+    py -3.12 -B sdtools/roads/prepare.py --pc PC --output OUT --work WORK --reuse-grids PREVIOUS/worlds
 
 The argument is the directory containing the numeric grid directories.
 The preparer checks every required member against the expected grid

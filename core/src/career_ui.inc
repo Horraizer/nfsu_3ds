@@ -67,7 +67,7 @@ std::vector<Object> career_objects(const std::vector<unsigned char>& front,std::
                                    const std::vector<unsigned char>& language,std::string& error,bool animated=false,
                                    std::map<unsigned,std::vector<unsigned char>>* panel_scripts=nullptr) {
     std::vector<Object> result;std::vector<unsigned char> fng;std::size_t used=0;
-    if(offset+16>front.size() || !unpack_ui(front,offset,
+    if(!unpack_ui(front,page_offset(offset),
         1024*1024,fng,used,error))throw std::runtime_error("career FNG decompression failed");
     for(std::size_t pos=0;pos+16<=fng.size();++pos) {
         if(std::memcmp(fng.data()+pos,"FOb\xEA",4))continue;
@@ -118,10 +118,10 @@ bool FrontendArt::load_statistics(const std::filesystem::path& root,bool& atlas_
         if(!load_race_image(root/"FrontEnd/FrontB.lzc",front,issues) ||
            !load_race_image(root/"Languages/English.bin",language,issues))
             throw std::runtime_error("statistics input unreadable");
-        if(retail_hash_mismatch(front, "94A714D1E8E3BEF7F77AEDCEE4FDC6350E285B06059B92D392687710E64E5D77"))
+        if(retail_hash_mismatch(front, retail_bank::front))
             throw std::runtime_error("career FNG identity mismatch");
         constexpr std::size_t offset=0xbc818c; // MU_UG_StatsScreen
-        auto page=read_dialog(front,offset,career_info_resources(front,offset,impl_->large_hash,impl_->small_hash,error),
+        auto page=read_dialog(front,page_offset(offset),career_info_resources(front,page_offset(offset),impl_->large_hash,impl_->small_hash,error),
             [&](unsigned hash,const std::string& fallback){return career_language(language,hash,fallback);},error);
         Impl packed;packed.textures=impl_->textures;
         for(const auto& object:page.objects) {
@@ -157,7 +157,7 @@ bool FrontendArt::load_career_pages(const std::filesystem::path& root,const Care
            !load_race_image(root/"Global/GLOBALB.BUN",global,issues) ||
            !load_race_image(root/"Languages/English.bin",language,issues) ||
            !load_race_image(root/"Global/DYNTEX.BIN",dynamic,issues))throw std::runtime_error("career page input unreadable");
-        if(retail_hash_mismatch(front, "94A714D1E8E3BEF7F77AEDCEE4FDC6350E285B06059B92D392687710E64E5D77"))
+        if(retail_hash_mismatch(front, retail_bank::front))
             throw std::runtime_error("career FNG identity mismatch");
         std::array<std::vector<Object>,5> pages;
         const std::size_t offsets[]={0xbbdb0c,0xbc228c,0xbca10c,0xb7018c,0xbc368c};
@@ -215,7 +215,7 @@ bool FrontendArt::load_career_pages(const std::filesystem::path& root,const Care
         std::array<DialogArt,2> info_pages;
         for(unsigned i=0;i<info_pages.size();++i) {
             const std::size_t offset=i?0xbc818c:0xbc640c;
-            auto art=read_dialog(front,offset,career_info_resources(front,offset,impl_->large_hash,impl_->small_hash,error),
+            auto art=read_dialog(front,page_offset(offset),career_info_resources(front,page_offset(offset),impl_->large_hash,impl_->small_hash,error),
                 [&](unsigned hash,const std::string& fallback){return career_language(language,hash,fallback);},error);
             for(const auto& object:art.objects)if((object.type==1||object.type==9)&&object.resource<art.resources.size())
                 add_hash(art.resources[object.resource],true);
@@ -224,7 +224,7 @@ bool FrontendArt::load_career_pages(const std::filesystem::path& root,const Care
         std::array<DialogArt,2> magazine_pages;
         for(unsigned i=0;i<magazine_pages.size();++i) {
             const std::size_t offset=i?0xbc000c:0xc3838c;
-            auto art=read_dialog(front,offset,career_info_resources(front,offset,impl_->large_hash,impl_->small_hash,error),
+            auto art=read_dialog(front,page_offset(offset),career_info_resources(front,page_offset(offset),impl_->large_hash,impl_->small_hash,error),
                 [&](unsigned hash,const std::string& fallback){return career_language(language,hash,fallback);},error);
             for(const auto& o:art.objects)if((o.type==1||o.type==9)&&o.resource<art.resources.size())add_hash(art.resources[o.resource],true);
             art.resources.push_back(bin_hash("STATUS_MAGAZINES_ICON"));
@@ -242,7 +242,7 @@ bool FrontendArt::load_career_pages(const std::filesystem::path& root,const Care
             const auto& source=(offset==0x21cd8c||offset==0x21dd8c)?global:front;
             Impl::GarageArt page;page.objects=career_objects(source,offset,language,error);
             std::vector<unsigned char> fng;std::size_t consumed=0;
-            if(!unpack_ui(source,offset,1024*1024,fng,consumed,error))throw std::runtime_error(error);
+            if(!unpack_ui(source,page_offset(offset),1024*1024,fng,consumed,error))throw std::runtime_error(error);
             for(std::size_t pos=0;pos+8<=fng.size();++pos)if(!std::memcmp(fng.data()+pos,"RsNm",4)) {
                 const auto length=dword(fng.data()+pos+4);if(length>fng.size()-pos-8)throw std::runtime_error("garage resource names outside FNG");
                 const auto end=pos+8+length;
@@ -928,7 +928,7 @@ bool FrontendArt::load_underground_welcome(const std::filesystem::path& root,std
         if(!load_race_image(root/"FrontEnd/FrontB.lzc",front,issues) ||
            !load_race_image(root/"Languages/English.bin",language,issues) ||
            !load_race_image(root/"Global/GLOBALB.BUN",global,issues))throw std::runtime_error("welcome input unreadable");
-        if(retail_hash_mismatch(front, "94A714D1E8E3BEF7F77AEDCEE4FDC6350E285B06059B92D392687710E64E5D77"))
+        if(retail_hash_mismatch(front, retail_bank::front))
             throw std::runtime_error("welcome FNG identity mismatch");
         decode_welcome(front,language,global,error);
         error.clear();return true;
@@ -938,7 +938,7 @@ void FrontendArt::decode_welcome(const std::vector<unsigned char>& front,const s
                                  const std::vector<unsigned char>& global,std::string& error) {
     auto objects=career_objects(front,0xbc528c,language,error);
     std::vector<unsigned char> fng;std::size_t consumed=0;
-    if(!unpack_ui(front,0xbc528c,
+    if(!unpack_ui(front,page_offset(0xbc528c),
         1024*1024,fng,consumed,error))throw std::runtime_error(error);
     std::map<unsigned,std::vector<unsigned char>> scripts;
     for(std::size_t pos=0;pos+16<=fng.size();++pos) {
@@ -1044,7 +1044,7 @@ bool FrontendArt::load_magazine(const std::filesystem::path& root,const CareerMa
         for(auto& o:overlay)if(o.name=="MagazineFront"||o.name=="MagazineChick")o.color={{255,255,255,255}};
         for(auto& o:background)if(o.name=="MagazineBack")o.color={{255,255,255,255}};
         std::vector<unsigned char> package,global,dynamic;std::size_t consumed=0;
-        if(!unpack_ui(front,0xc35b8c,1024*1024,package,consumed,error)||
+        if(!unpack_ui(front,page_offset(0xc35b8c),1024*1024,package,consumed,error)||
            !load_race_image(root/"Global/GLOBALB.BUN",global,issues)||!load_race_image(root/"Global/DYNTEX.BIN",dynamic,issues))throw std::runtime_error("magazine mask input unavailable");
         std::vector<unsigned> resources;
         for(std::size_t pos=0;pos+8<=package.size();++pos)if(!std::memcmp(package.data()+pos,"RsNm",4)){

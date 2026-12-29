@@ -17,8 +17,17 @@ struct MenuSound {
  }
  bool load(){
   ifstream in("romfs:/menu.dat",ios::binary);
+#if NFSU_3DS_EDITION == 1
+  constexpr unsigned cueRate=32000;
+#elif NFSU_3DS_EDITION == 2
+  constexpr unsigned cueRate=32028;
+#elif NFSU_3DS_EDITION == 3
+  constexpr unsigned cueRate=48000;
+#else
+  constexpr unsigned cueRate=44100;
+#endif
   for(auto& s:samples){
-   if(!in.read((char*)&s.hz,4)||!in.read((char*)&s.bytes,4)||s.hz!=44100||
+   if(!in.read((char*)&s.hz,4)||!in.read((char*)&s.bytes,4)||s.hz!=cueRate||
       !s.bytes||s.bytes>49152||s.bytes%4){release();return false;}
    s.data=(u8*)linearAlloc(s.bytes);
    if(!s.data||!in.read((char*)s.data,s.bytes)||R_FAILED(GSPGPU_FlushDataCache(s.data,s.bytes))){release();return false;}

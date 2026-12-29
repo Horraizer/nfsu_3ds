@@ -484,27 +484,28 @@
    }
    if(k&KEY_B){if(!campaign.flushSelection())return failed(campaign.error);exitCode=9;return false;}
    if(k)hubNotice.clear();
-   if(prev!=next)hubRow^=1;
-   if(k&KEY_DUP)hubRow=(hubRow+4)%6;
-   if(k&KEY_DDOWN)hubRow=(hubRow+2)%6;
-   if((k&KEY_Y)||((k&KEY_A)&&hubRow==5)){
+   const auto hub=careerHub();
+   hubRow=hub.move(hubRow,prev!=next,int(bool(k&KEY_DDOWN))-int(bool(k&KEY_DUP)));
+   using Action=CareerHub::Action;
+   const auto action=hub.entry(hubRow).action;
+   if((k&KEY_Y)||((k&KEY_A)&&action==Action::Magazines)){
     if(campaign.profile.magazine_covers.empty()){hubNotice="No magazine covers yet";return true;}
     auto copy=campaign.profile;
     return store(campaign.catalog.enter_magazine_album(copy,campaign.error)&&campaign.commit(std::move(copy)));
    }
-   if((k&KEY_X)||((k&KEY_A)&&hubRow==1))return store(campaign.customize());
-   if((k&KEY_A)&&(hubRow==2||hubRow==3)){
-    info40.open(hubRow==2?nfsu::CareerInfoScreen::rankings:nfsu::CareerInfoScreen::statistics);
+   if((k&KEY_X)||((k&KEY_A)&&action==Action::Customize))return store(campaign.customize());
+   if((k&KEY_A)&&(action==Action::Rankings||action==Action::Statistics)){
+    info40.open(action==Action::Rankings?nfsu::CareerInfoScreen::rankings:nfsu::CareerInfoScreen::statistics);
     refreshInfo();return true;
    }
-   if((k&KEY_A)&&hubRow==4){
+   if((k&KEY_A)&&action==Action::Save){
     hubNotice=campaign.commit(campaign.profile)?"Game saved":campaign.error;return true;
    }
-   if((k&KEY_A)&&campaign.profile.can_start_new_game_plus()){
+   if((k&KEY_A)&&action==Action::NewGamePlus){
     newName=plusName(saves,campaign.error);if(newName.empty())hubNotice=campaign.error;
     return true;
    }
-   return !(k&KEY_A)||campaign.packComplete||store(campaign.menu(true));
+   return !(k&KEY_A)||action!=Action::Race||store(campaign.menu(true));
   }
   if(magazines()){
    if(!press.active())press.reset(campaign.profile);

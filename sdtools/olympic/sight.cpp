@@ -20,7 +20,9 @@ int main(int argc, char **argv) {
         if (!getline(tags, line)) return 2;
         if (line.find(" track group ") != string::npos) ids.push_back(i);
     }
-    if (ids.size() != 13192) return 3;
+    // Every edition contributes a different number of world batches.
+    // The same opening car accounts for the other 75 draw groups.
+    if (ids.empty() || ids.size() + 75 != b.size() || getline(tags, line)) return 3;
     // Split large batches into local ranges. Original index order is preserved.
     // A block at the far end of a row of buildings no longer keeps the whole row.
     vector<U> pieces;

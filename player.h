@@ -284,16 +284,28 @@ struct Player {
       }catch(...){playing=-2;}
       if(legacy)stopRing();
     }
-    bool start(){
-        LightLock_Init(&audioLock);
-        auto f=fopen("sdmc:/3ds/SquareData/v2/trax.bin","rb");if(!f)return false;
+    bool readPlaylist(const char* indexPath,const char* musicPath){
+        // The 26 track boundaries refer to this edition's own AST.
+        // Check the installed file before starting a decoder or audio device.
+        std::ifstream music(musicPath,std::ios::binary|std::ios::ate);
+        const std::streamoff length=music.tellg();
+#ifdef NFSU_3DS_EDITION
+        if(length!=152024576)return false;
+#else
+        if(length<=0||length>149157632)return false;
+#endif
+        std::ifstream index(indexPath,std::ios::binary);
         for(auto& s:list){
             std::uint32_t row[7];
-            if(fread(row,sizeof row,1,f)!=1||row[0]>=row[1]||row[1]>149157632||
-               row[4]!=2||row[3]<16000||row[3]>48000){fclose(f);return false;}
+            if(!index.read(reinterpret_cast<char*>(row),sizeof row)||row[0]>=row[1]||row[1]>length||
+               !row[2]||row[4]!=2||row[3]<16000||row[3]>48000||!row[5])return false;
             s={row[0],row[1],row[2],row[3],row[4],row[5],nfsu::audio::Codec(row[6])};
         }
-        fclose(f);
+        return index.peek()==std::char_traits<char>::eof()&&!index.bad();
+    }
+    bool start(){
+        LightLock_Init(&audioLock);
+        if(!readPlaylist("sdmc:/3ds/SquareData/v2/trax.bin","sdmc:/3ds/SquareData/v2/music.ast"))return false;
         if(R_FAILED(ndspInit())){
             if(csndInit()!=0){playing=-3;return false;}
             int got=0;
