@@ -15,18 +15,45 @@ The menu change leaves event results, rewards and save data rules intact.
 
 ## Evidence and open checks
 
-| Area | What has been checked | What remains open |
-| --- | --- | --- |
-| 56 career hub | Host tests of layout and navigation with both actions | Reaching the menu on a profile earned through the finale and checking it after reload |
-| Production startup | In the 55 checks, matching 3DSX and data for each Underground source with the PS2 donor reached the title in Azahar | Full input, racing and long sessions on those production builds |
-| Quick Race | Short instrumented emulator starts covered both BMW donors across all four Underground editions | Long races and real hardware performance |
-| Campaign | Prior progression audits covered event transitions, including cases with supplied race results | A continuous run of all 139 stages with earned results |
+These tests ran in Azahar on December 29, 2026. The release
+programs and the diagnostic ARM builds were tested separately.
 
-The 56 emulator campaign check uses PS2 Underground with the PS2 Most
-Wanted donor. It is in progress. It starts from a fresh profile and drives
-through simulated controller input. Earlier progression tests that supplied
-outcomes cannot establish a full playthrough. Emulator results also leave
-physical input response, frame pacing and sound on the handheld unverified.
+**Release 56 startup.** The four 3DSX files matched the programs in the
+Windows kit. Each ran with the corresponding PC, PS2, GameCube or Xbox
+Underground data converted for release 55 with the PS2 Most Wanted donor.
+All four finished the three intro clips, loaded the catalog and displayed
+the title screen with the A or START prompt. This checked compatibility
+with existing converter output. The startup tests stopped at the title.
+
+**Career on ARM.** With PS2 Underground and the PS2 Most Wanted donor,
+one fresh profile earned first place in all 139 stages, including the
+tournament rounds. The driver used the Integra, Miata and RX-7. The BMW
+was available in the data but was never driven in this run. The test
+resumed the same profile across 154 launches. A separate cold start from
+a copy of the final save confirmed all 139 stages and New Game+ availability
+without starting another race.
+
+The diagnostic driver generated controller input. The game simulated
+races and determined results. The driver retried races and changed
+strategies between attempts. It also handled purchases and progression.
+The run skipped rendering and audio output. It checked that requested
+movie files were present and nonempty, then acknowledged them without
+playing them.
+
+**Retry after the finale.** In a separate ARM test of the career hub at
+`0a3b8f0`, we loaded a copy of the save made just before event 111. The
+driver finished second in 111, then won 112 and 113. After a cold load,
+**Retry events** offered only 111.
+The separate **New Game+** confirmation opened and could be cancelled.
+Winning the retry added 7,500 in cash and one VAPOR part. Another cold
+load preserved the reward and all 15 magazine covers. No events remained
+open and **New Game+** was first again.
+
+**Still open.** The automated tests do not establish an uninterrupted
+playthrough in the release program, parity with the original game, or
+input response, frame pacing and sound on a physical New 3DS. Earlier
+instrumented Quick Race starts covered both BMW sources across the four
+Underground editions. Long races with those combinations remain unverified.
 
 See [ports-50 history](PROGRESS_50.md) for previous ARM builds, packed
 road and RomFS checks, compiler warnings and the early emulator smoke test.
