@@ -1,3 +1,4 @@
+#include "../texture_bytes.h"
 // Export the initial placement and the local (untransformed) geometry of
 // train, aircraft and other animated world objects. The handheld applies
 // each track's motion at runtime.
@@ -105,9 +106,7 @@ int main(int argc, char **argv) try {
                 w = source.texture.width;
                 h = source.texture.height;
                 format = U(source.texture.format);
-                if (!w || !h || !source.data)
-                    throw std::runtime_error("Invalid motion texture");
-                texture.assign(source.data, source.data + source.bytes);
+                texture_bytes(source, texture);
             }
             const U header[] = {w, h, format};
             const auto *bytes = reinterpret_cast<const std::uint8_t *>(header);

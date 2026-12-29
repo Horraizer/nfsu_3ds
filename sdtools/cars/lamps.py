@@ -1,5 +1,7 @@
 """Recover original lamp images and pair off/on textures for the 3DS."""
 
+import hashlib
+import json
 import re
 import struct
 from collections import Counter, defaultdict
@@ -268,7 +270,7 @@ def player(f, bank, extra, covers):
     f.write_bytes(payload)
 
 
-def generate(root, work, romfs, cars):
+def generate(root, work, romfs, cars, edition=None):
     bank = maps(work, cars)
     extra = originals(work, cars)
     # Some clear shells were exported as fully opaque diffuse material.
@@ -283,9 +285,26 @@ def generate(root, work, romfs, cars):
                 for f in (work / car / "lamps").glob(kit + "_GLASS_*.rgba")
             ):
                 covers.add(im)
-    assert len(covers) == 2
+    if not edition:
+        assert len(covers) == 2
     for car in cars:
         player(romfs / "shop" / car / "cars.bin", bank, extra, covers)
+    write_lamps(root, work, romfs, bank, edition)
+
+
+def grid_reference(offset, img, kind, pair):
+    normal, red = img.copy(), img.copy()
+    red[:, :, :3] = np.maximum(red[:, :, :3], [148, 9, 6])
+    if kind == "glass":
+        normal[:, :, 3] = np.minimum(normal[:, :, 3], 68)
+    width, height, alpha = read(pair[0], 0, 3)
+    return dict(offset=offset, w=width, h=height, count=len(pair), rgba=alpha, hashes={
+        "0": hashlib.sha256(tile(normal, 128, kind == "glass")).hexdigest(),
+        "2": hashlib.sha256(tile(red, 128, False)).hexdigest(),
+    })
+
+
+def write_lamps(root, work, romfs, bank, edition):
     # lamps.txt gives the original material names in first-use order, so this
     # standalone pass never needs generated race grids or their archive.
     table = {}
@@ -300,6 +319,8 @@ def generate(root, work, romfs, cars):
             value = (w, h, n, fmt)
             assert index.setdefault(pos, value) == value
     material = Path(__file__).with_name("lamps.txt").read_text("ascii").splitlines()
+    references = {}
+    integra = None
     with (romfs / "lamp39.bin").open("wb") as out:
         for line, (pos, (w, h, n, fmt)) in zip(
             material, sorted(index.items()), strict=True
@@ -311,9 +332,29 @@ def generate(root, work, romfs, cars):
                 pair = (tile(img, 128, False),)
             else:
                 pair = tilepair(table[car, name, kind])
-            assert (
-                out.tell() == pos
-                and len(pair) == n
-                and all(read(x, 0, 3) == (w, h, fmt) for x in pair)
-            )
+            if edition:
+                # Grid paint indices depend on decoded source data and texture
+                # deduplication. Match the actual tiled image on each actor.
+                if kind != "opaque":
+                    img = table[car, name, kind][4]
+                references[pos] = grid_reference(out.tell(), img, kind, pair)
+                if (car, name, kind) == ("INTEGRA", "KIT00_OFF", "plain"):
+                    integra = references[pos]
+            else:
+                assert (
+                    out.tell() == pos
+                    and len(pair) == n
+                    and all(read(x, 0, 3) == (w, h, fmt) for x in pair)
+                )
             out.write(b"".join(pair))
+        if edition == "gc":
+            # Some GameCube rivals wear the STYLE03 lenses instead of the
+            # stock Integra pair. Keep both and bind by the actual grid image.
+            extra = table["INTEGRA", "STYLE03_OFF", "plain"]
+            pair = tilepair(extra)
+            if integra is None or len(pair) != 2:
+                raise ValueError("Incomplete GameCube Integra lamp pair")
+            integra["alternate"] = grid_reference(out.tell(), extra[4], "plain", pair)
+            out.write(b"".join(pair))
+    if edition:
+        (work / "lamp39.json").write_text(json.dumps(references), encoding="ascii")

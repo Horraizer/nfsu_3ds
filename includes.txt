@@ -14,6 +14,7 @@ bridge46/finish_order.h
 bridge46/trial_style.h
 buttons.inc
 campaign.h
+career_hub.h
 choose.inc
 core/include/nfsu/ai_action.h
 core/include/nfsu/ai_action_runtime.h

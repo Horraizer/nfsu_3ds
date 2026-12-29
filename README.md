@@ -1,57 +1,95 @@
-# Underground for New Nintendo 3DS
+# ![Need for Speed Underground for New Nintendo 3DS](art/3ds.svg)
 
-A native homebrew port of Need for Speed Underground (2003). The upper
-screen shows the race. The lower screen carries the map and controls.
-The target is the New 3DS family in 2D. This is a development build.
+**[Download UG Builder 56 for Windows (ZIP)](https://github.com/Horraizer/nfsu_3ds/releases/download/ports-56/UG-Builder-56.zip)** | [Release page](https://github.com/Horraizer/nfsu_3ds/releases/tag/ports-56) | [Status and limits](STATUS.md)
 
-**[Build your copy](builder/README.md)** | **[Progress and checks](PROGRESS_50.md)** |
-[Switch](https://github.com/Horraizer/nfsu_switch) |
-[Vita](https://github.com/Horraizer/nfsu_vita) |
-[New 3DS](https://github.com/Horraizer/nfsu_3ds)
+Watch the road on the upper screen and follow the map on the lower one.
+This experimental native port of **Need for Speed Underground (2003)**
+targets the **New Nintendo 3DS family** in 2D. Windows prepares the roads,
+race grids, cars and media from your copy before they go on the SD card.
 
-## Build 50 on Windows
+[Switch](https://github.com/Horraizer/nfsu_switch) | [PS Vita](https://github.com/Horraizer/nfsu_vita) | **New 3DS** | [Builder guide](builder/README.md)
 
-1. Get the [source ZIP](https://github.com/Horraizer/nfsu_3ds/archive/refs/tags/ports-50.zip)
-   and extract it to a short path such as D:/Ports/UG.
-2. Install Python 3.12 including Tk. Run **Build.cmd** and select **Python packages**.
-3. Select your console, the PC Underground 1.4 USA folder and the matching
-   Most Wanted (2005) PC installation for the M3 GTR. The donor can be
-   a folder, ZIP, 7z or ISO containing those installed files. A console
-   image or a disc containing only an installer will not work.
-4. Click **Check inputs**. Set up the [SDK and tools](builder/README.md#console-tools-and-installation)
-   for your target, or supply a trusted local gameplay build. New 3DS
-   still needs the data conversion tools. Select an output parent and
-   click **Build**. Copy only the finished output. Keep your saves.
+## Bring your own game
 
-These repositories contain source and development notes. Game data and
-console SDKs stay on your computer. The builder can fetch another target's
-source with Git. Select the current platform to use the local checkout.
+**The kit contains no retail game files.** Choose one Underground edition.
+The builder converts your files locally on Windows. Keep the output private.
+
+| Underground (2003) | Choose this input |
+| --- | --- |
+| PC 1.4 USA, English | Installed folder containing `Cars`, `Global` and `Tracks` |
+| PlayStation 2 USA | `SLUS_208.11` ISO |
+| GameCube USA | `GNDE69` ISO or GCM |
+| Original Xbox | `45410047` extracted folder containing `default.xbe` |
+
+**Optional BMW M3 GTR.** For Quick Race and New Game+, select your
+[matching Most Wanted PC installation](builder/README.md) or the
+PS2 USA Black Edition ISO (`SLUS_213.51`). Either works independently
+of the Underground source. Leave this row empty for the standard roster.
+
+## Build on Windows
+
+The kit selects the matching 3DSX for your edition. Your PC still needs
+to build the data and RomFS. Allow extra time and disk space for race grids.
+
+1. Install **64-bit Python 3.12** with the Python launcher and Tcl/Tk.
+   Extract the full kit to a short ASCII path such as `D:/UG56`.
+2. Set up the [New 3DS conversion tools](STATUS.md#windows-setup).
+3. Run **Build.cmd** at the kit root. Keep the console window open.
+   If the browser stays closed, open the printed `127.0.0.1` address.
+4. Choose Underground, optionally add Most Wanted, then select
+   **New 3DS**. Use the file picker for large images.
+5. Pick an SD folder or ZIP and an output parent outside the kit and games.
+   Start the build. Wait for completion, then open `UG-3ds-56` or
+   extract the finished ZIP.
 
 ## Install on New 3DS
 
-Merge the entire output **3ds/** directory into the SD root. Open
-**UGCareer50** in Homebrew Launcher. Keep UGData, UGCareer31 and
-SquareData/v2 beside the launcher. The directory named UGCareer31
-contains a road pack and its matching index. Keep those files together.
-The new program does not require an older 3DSX or an emulator SD image.
+1. Back up your profiles in `sdmc:/3ds/UGCareer/`. Keep saves separate
+   from generated content.
+2. Copy the complete output **3ds/** directory to the SD root. Keep these
+   paths from one build together.
 
-The PC prepares world data, race grids, car models, UI and media
-before copying to the SD card. A complete conversion is CPU-intensive.
-For repeated builds see [conversion and reuse](sdtools/README.md).
+   ```text
+   3ds/UGCareer50/UGCareer50.3dsx
+   3ds/UGData/career50.romfs
+   3ds/UGCareer31/roads30.bin
+   3ds/UGCareer31/routes30.bin
+   3ds/SquareData/v2/
+   ```
 
-## Source map
+3. Start **UGCareer50** in Homebrew Launcher. The numbers in the paths
+   are intentional. `UGCareer31` holds road data. You only launch the
+   3DSX in `UGCareer50`.
 
-- [Application build](BUILD_SOURCE.md) lists the toolchain and build steps.
-- [core](core), [bridge46](bridge46), [port](port) and the root game sources
-  contain simulation, platform integration, rendering, UI and streaming.
-- [host](host) contains the desktop libraries for the asset converters.
-- [sdtools](sdtools) creates the SD and RomFS inputs from local game files.
+When changing editions or removing the BMW, use fresh data directories.
+Mixing a 3DSX, road index or RomFS from different builds can break loading.
 
-## Project notices
+## Driving on two screens
 
-Unofficial fan project. The game and trademarks belong to their respective
-owners. There is no affiliation with EA, Nintendo or Sony. Publication
-of the source does not grant rights to game content. The movie decoder
-includes adaptations from FFmpeg n7.1 under LGPL 2.1. See the
-[license](host/third_party/ffmpeg-LGPL-2.1.txt). Other code has no
-repository-wide license grant.
+| Action | Input |
+| --- | --- |
+| Steer or change lanes | Circle Pad or D-pad left / right |
+| Accelerate / brake | A or R / B or L |
+| Nitrous when fitted, outside Drift | Y |
+| Handbrake outside Drag | D-pad up, or Y in Drift |
+| Shift up / down in Drag | D-pad up / down |
+| Shift up / down with manual gears outside Drag | ZR / ZL |
+| Reset the car | C Stick up |
+| Pause / resume | START |
+| Confirm / back in menus | A / B |
+
+**After the finale**, if eligible events remain, select **Retry events**
+to open the map. When both choices are visible, press Up from that first
+cell and then A for the separate **New Game+** confirmation. See
+[what changed in the career menu](STATUS.md#after-the-finale).
+
+## Project notes
+
+[Application build](BUILD_SOURCE.md) | [Data conversion and reuse](sdtools/README.md) | [Source map](STATUS.md#source-map)
+
+Old 3DS performance and stereoscopic rendering are outside the tested scope.
+[Report a problem](https://github.com/Horraizer/nfsu_3ds/issues) with your edition, build and steps.
+Keep game files, saves and personal details out of reports.
+
+Unofficial fan project, unaffiliated with EA or Nintendo. The game and trademarks
+belong to their respective owners. See [credits and licensing](STATUS.md#credits-and-licensing).

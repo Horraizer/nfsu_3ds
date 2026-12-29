@@ -1,6 +1,6 @@
 """Generate Olympic Square visibility, road, lighting and start scene data.
 
-Run from the repository root with Python 3.12, NumPy, SciPy and a C++17
+Run from the repository root with Python 3.12, NumPy, SciPy and a C++20
 MinGW toolchain. PORT_ROOT points to the host source and its build-release.
 Everything in this subset is staged in --work/romfs. The shared driver's
 --output and --addons arguments do not contribute to these files.
@@ -15,6 +15,8 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import editions
 
 
 # Exact Release 50 RomFS layout. Visibility indices refer to the v2 mesh.
@@ -33,9 +35,36 @@ EXPECTED = {
 }
 
 
+# SHA-256 over the eleven binary digests in filename order. Both the
+# visibility lists and the annotated materials depend on host draw order.
+CONSOLE_SETS = {
+    "ps": "0e46ce83c48a0550e7bfd242387a7c9ae37523e9755f6ec0d2b4c911d0f7613b",
+    "gc": "9ff5f6118a2a45cf1b5475295fb76a6c5c7c0de2a5bbda3f89880fefae31f338",
+    "xb": "d8c8748b29c582899d49f05b863b26d712e8ffb6383750ed5c935a4167948422",
+}
+
+
 def digest(path):
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def verify(results, edition):
+    group = hashlib.sha256()
+    for name, sha in sorted(EXPECTED.items()):
+        actual = digest(results / name)
+        if not (results / name).stat().st_size:
+            raise ValueError(f"Empty Olympic file {name}")
+        if not edition and actual != sha:
+            raise ValueError(
+                f"{name} SHA-256 {actual} differs from the Olympic Square reference {sha}"
+            )
+        group.update(bytes.fromhex(actual))
+    if edition and group.hexdigest() != CONSOLE_SETS[edition]:
+        raise ValueError(
+            f"Unexpected Olympic Square output for {edition} ({group.hexdigest()}). "
+            "Check the source edition and rebuild the matching host libraries."
+        )
 
 
 def check_pc(pc):
@@ -52,7 +81,7 @@ def compile_tool(name, port, directory, env):
     executable = directory / (name + (".exe" if os.name == "nt" else ""))
     command = [
         env.get("CXX", "g++"),
-        "-std=c++17",
+        "-std=c++20",
         "-O3",
         "-ffp-contract=off",
         HERE / (name + ".cpp"),
@@ -85,7 +114,7 @@ def compile_tool(name, port, directory, env):
     return executable
 
 
-def generate(pc, directory, port):
+def generate(pc, directory, port, edition=None):
     (directory / "romfs").mkdir()
     env = dict(
         os.environ,
@@ -103,7 +132,8 @@ def generate(pc, directory, port):
 
     run(tool("extract"), pc)
     for script in ("square.py", "paving.py", "detail.py"):
-        run(sys.executable, "-B", HERE / script)
+        args = [edition] if edition and script != "square.py" else []
+        run(sys.executable, "-B", HERE / script, *args)
     sight = tool("sight")
     run(sight)
     run(sight, "wide")
@@ -115,30 +145,33 @@ def generate(pc, directory, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("pc", "addons", "output", "work"):
-        parser.add_argument("--" + arg, type=Path, required=True)
+        parser.add_argument("--" + arg, type=Path, required=arg != "addons")
+    parser.add_argument("--edition", choices=editions.ID)
     args = parser.parse_args()
     pc, work = args.pc.resolve(), args.work.resolve()
     destination = work / "romfs"
-    for source in (pc, args.addons.resolve()):
+    inputs = (pc,) if args.addons is None else (pc, args.addons.resolve())
+    for source in inputs:
         if work.is_relative_to(source) or destination.resolve().is_relative_to(source):
             parser.error("Use a work directory outside the read-only game and add-on directories.")
     if destination.resolve() != destination:
         parser.error("Expected an ordinary romfs staging directory.")
     port = Path(os.environ.get("PORT_ROOT", HERE.parents[1] / "host")).resolve()
-    check_pc(pc)
+    if args.edition:
+        files = editions.normalized(args.edition)
+        for name in ("FrontEnd/FrontB.lzc", "Global/GLOBALB.BUN"):
+            if digest(pc / name) != files[name][1]:
+                raise ValueError(f"Unexpected {args.edition} bank {name}")
+    else:
+        check_pc(pc)
     work.mkdir(parents=True, exist_ok=True)
     # Fresh intermediates on every run. A failed converter cannot reuse a
     # previous pack or expose partial visibility data to other stages.
     with tempfile.TemporaryDirectory(prefix="olympic-", dir=work) as folder:
         directory = Path(folder)
-        generate(pc, directory, port)
+        generate(pc, directory, port, args.edition)
         results = directory / "romfs"
-        for name, sha in EXPECTED.items():
-            actual = digest(results / name)
-            if actual != sha:
-                raise ValueError(
-                    f"{name} SHA-256 {actual} differs from the Olympic Square reference {sha}"
-                )
+        verify(results, args.edition)
         destination.mkdir(exist_ok=True)
         for name in EXPECTED:
             (results / name).replace(destination / name)

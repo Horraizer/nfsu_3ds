@@ -1,3 +1,4 @@
+#include "../texture_bytes.h"
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -127,8 +128,7 @@ int main(int argc, char **argv) try {
                     w = tr.texture.width;
                     y = tr.texture.height;
                     fmt = U(tr.texture.format);
-                    if (!w || !y || !tr.data) throw std::runtime_error("texture");
-                    blob.assign(tr.data, tr.data + tr.bytes);
+                    texture_bytes(tr, blob);
                 }
                 U hdr[] = {w, y, fmt};
                 blob.insert(blob.begin(), (unsigned char *)hdr, (unsigned char *)(hdr + 3));

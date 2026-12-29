@@ -9,10 +9,89 @@ struct PropScene46 {
  struct Row {
   u16 road,section,instance,group;
   u32 model,checksum;
+#ifdef NFSU_3DS_EDITION
+  // Console base batches can use bit 15. Reserve only the last 4096 IDs.
+  bool alternate()const{return group>=0xf000;}
+  unsigned index()const{return alternate()?group&4095:group;}
+#else
   bool alternate()const{return group>=32768;}
   unsigned index()const{return group&32767;}
+#endif
   unsigned slot()const{return alternate()?unsigned(batches.size())+index():index();}
  };
+#ifdef NFSU_3DS_EDITION
+ // PR54 stores IDs, checksums, read spans and visibility polygons only.
+ // Keep one page resident. Body and stream links point into its vectors.
+ struct Stream {
+  u16 road,section,instance,source;
+  u32 model,indexOffset,vertexOffset;
+  u16 n,vertices,span,texture;
+  int dx,dy;
+  u32 checksum;
+ };
+ struct Area {u16 road,section,start,count;};
+ struct Image {u32 source,offset,w,h,fmt,checksum;};
+ struct Page {
+  vector<Row> fixed;
+  vector<Stream> streams;
+  vector<Area> areas;
+  vector<array<float,2>> points;
+  vector<Image> images;
+  bool load(unsigned key){
+   struct Head {char tag[4];u32 edition,count;} h{};
+   struct Entry {u32 road,offset,n,donors,zones,verts,extras,hash;} dir[30];
+   static_assert(sizeof(h)==12&&sizeof(Entry)==32&&sizeof(Row)==16&&
+                 sizeof(Stream)==40&&sizeof(Area)==8&&sizeof(Image)==24);
+   ifstream f("romfs:/props54.bin",ios::binary|ios::ate);
+   const streamoff bytes=f.tellg();
+   if(bytes<0||bytes>1048576||!f.seekg(0)||!f.read((char*)&h,sizeof h)||
+      memcmp(h.tag,"PR54",4)||h.edition!=NFSU_3DS_EDITION||h.count!=size(dir)||
+      !f.read((char*)dir,sizeof dir))return false;
+   const Entry* page=nullptr;
+   unsigned cursor=sizeof(h)+sizeof(dir),last=0;
+   for(const auto& e:dir){
+    if(e.road<=last||e.road>65535||e.offset!=cursor||e.n>4096||e.donors>512||
+       e.zones>512||e.verts>8192||e.extras>32)return false;
+    cursor+=16*e.n+40*e.donors+8*e.zones+8*e.verts+24*e.extras;
+    last=e.road;
+    if(e.road==key)page=&e;
+   }
+   if(cursor!=bytes||!page||!f.seekg(page->offset))return false;
+   u32 sum=2166136261u;
+   auto take=[&](auto& v,unsigned n){
+    if(!n)return true;
+    v.resize(n);
+    const size_t length=n*sizeof(v[0]);
+    if(!f.read((char*)v.data(),length))return false;
+    auto p=reinterpret_cast<const u8*>(v.data());
+    for(size_t i=0;i<length;i++)sum=(sum^p[i])*16777619u;
+    return true;
+   };
+   if(!take(fixed,page->n)||!take(streams,page->donors)||!take(areas,page->zones)||
+      !take(points,page->verts)||!take(images,page->extras)||sum!=page->hash)return false;
+   unsigned prior=0;
+   for(const auto& row:fixed){
+    unsigned id=(unsigned(row.section)<<16)|row.instance;
+    if(row.road!=key||id<prior||(!row.alternate()&&row.group>=batches.size()))return false;
+    prior=id;
+   }
+   for(const auto& row:streams){
+    if(row.road!=key||!row.source||!row.n||row.n%3||!row.vertices||row.vertices>row.n||
+       row.vertices>row.span||row.dx< -65535||row.dx>65535||row.dy< -65535||row.dy>65535||
+       row.indexOffset>0x7fffffffu-2u*row.n||row.vertexOffset>0x7fffffffu-16u*row.span)return false;
+   }
+   unsigned first=0;
+   for(const auto& a:areas){
+    if(a.road!=key||a.start!=first||a.count<3||a.count>16)return false;
+    first+=a.count;
+   }
+   for(const auto& t:images)
+    if(!t.source||t.fmt>1||t.w<8||t.h<8||t.w>256||t.h>256||
+       (t.w&(t.w-1))||(t.h&(t.h-1))||t.offset>0x7fffffffu-2*t.w*t.h)return false;
+   return first==points.size();
+  }
+ } page;
+#endif
  struct Body {
   unsigned actor,first,count;
   array<float,3> origin;
@@ -30,6 +109,9 @@ struct PropScene46 {
   if(copied)linearFree(copied);
   copied=nullptr;
   vector<Body>().swap(bodies);vector<Link>().swap(links);vector<u8>().swap(suppressed);
+#ifdef NFSU_3DS_EDITION
+  page={};
+#endif
   live=0;++revision;
  }
  static array<float,3> origin(const nfsu::RaceProp& p){
@@ -58,13 +140,21 @@ struct PropScene46 {
   return hash==r.checksum;
  }
  bool bind(const nfsu::RaceSession& session){
+#ifdef NFSU_3DS_EDITION
+  release();
+  if(!page.load(roadKey))return false;
+  return bindRows(session,page.fixed);
+#else
   static constexpr Row table[]={
 #include "props46.inc"
   };
   return bindRows(session,table);
+#endif
  }
- template<size_t N> bool bindRows(const nfsu::RaceSession& session,const Row (&table)[N]){
+ template<class Table> bool bindRows(const nfsu::RaceSession& session,const Table& table){
+#ifndef NFSU_3DS_EDITION
   release();
+#endif
   if(!session.props())return true;
   const auto& props=session.props()->objects();
   unsigned count=0;
@@ -76,15 +166,30 @@ struct PropScene46 {
     if(row.section!=target.section)return row.section<target.section;
     return row.instance<target.instance;
    });
-   if(r==end(table)||!same(*r,p))continue;
-   unsigned first=links.size(),before=count;
+   if(r==end(table)||!same(*r,p)){
+#ifdef NFSU_3DS_EDITION
+    if(none_of(page.streams.begin(),page.streams.end(),[&](const Stream& s){
+      return s.section==p.section&&s.instance==p.instance&&s.model==p.model;
+    }))return false;
+#endif
+    continue;
+   }
+   unsigned first=links.size();
+#ifndef NFSU_3DS_EDITION
+   unsigned before=count;
+#endif
    for(;r!=end(table)&&same(*r,p);++r){
     if(!matches(*r)){
+#ifdef NFSU_3DS_EDITION
+     careerTrace("prop geometry mismatch road=%u actor=%u",roadKey,i);
+     return false;
+#else
      links.resize(first);count=before;
      careerTrace("prop geometry skipped road=%u actor=%u",roadKey,i);
      break;
+#endif
     }
-    links.push_back({r,count});
+    links.push_back({&*r,count});
     if(!r->alternate())count+=batches[r->group].n;
    }
    if(first!=links.size())

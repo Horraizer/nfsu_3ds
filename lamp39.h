@@ -3,6 +3,49 @@
 struct LampLink39 {u32 offset;u16 source,w,h;u8 actor,coat,count,rgba,cover;};
 struct LampRoute39 {const char* path;u16 size,first,count;};
 #include "lamp39.inc"
+// Both the paint reclamation pass and the lens binder must use the same
+// source slots. Read only the current route from the console directory.
+struct LampSelection39 {
+ LampLink39 links[8];
+ unsigned count=0,size=0;
+ bool load(ifstream& images){
+  for(const auto& route:lampRoutes39)if(visualDir==route.path){
+   count=route.count;size=route.size;
+   if(count>std::size(links)||route.first+count>std::size(lamps39))return false;
+   std::copy_n(lamps39+route.first,count,links);
+#ifdef NFSU_3DS_EDITION
+   struct Record {u32 offset;u16 source,w,h;u8 count,rgba;};
+   struct Footer {u32 links,routes;char tag[4];} footer;
+   static_assert(sizeof(Record)==12&&sizeof(Footer)==12);
+   constexpr auto records=sizeof(Record)*std::size(lamps39);
+   constexpr auto directory=records+2*std::size(lampRoutes39)+sizeof(Footer);
+   images.open("romfs:/lamp39.bin",ios::binary|ios::ate);
+   const std::streamoff length=images.tellg();
+   if(length<std::streamoff(directory)||length>0x7fffffff||!images.seekg(length-12)||
+      !images.read(reinterpret_cast<char*>(&footer),sizeof footer)||
+      std::memcmp(footer.tag,"LM54",4)||footer.links!=std::size(lamps39)||
+      footer.routes!=std::size(lampRoutes39))return false;
+   const unsigned start=unsigned(length)-directory;
+   u16 slots=0;
+   if(!images.seekg(start+records+2*(&route-lampRoutes39))||
+      !images.read(reinterpret_cast<char*>(&slots),2)||
+      !images.seekg(start+route.first*sizeof(Record)))return false;
+   size=slots;
+   const auto valid=[](unsigned n){return n>=8&&n<=1024&&!(n&(n-1));};
+   for(unsigned i=0;i<count;++i){
+    Record r;
+    if(!images.read(reinterpret_cast<char*>(&r),sizeof r)||r.source>=size||
+       !valid(r.w)||!valid(r.h)||r.count<1||r.count>2||r.rgba>1||
+       r.offset>start||r.count*(12u+2u*r.w*r.h)>start-r.offset)return false;
+    auto& l=links[i];
+    l.offset=r.offset;l.source=r.source;l.w=r.w;l.h=r.h;l.count=r.count;l.rgba=r.rgba;
+   }
+#endif
+   return size&&size<=1024&&size==paint.size();
+  }
+  return false;
+ }
+};
 // readShell needs the stock descriptors even for a styled player.
 // Release the dead payload only after validating both levels and shell.
 static bool trimGridPaint(){
@@ -11,31 +54,29 @@ static bool trimGridPaint(){
   if(!usage.mark(models[i].draws,paint.size()))return false;
   for(const auto& lod:reduced[i].levels)if(!usage.mark(lod,paint.size()))return false;
  }
- for(const auto& route:lampRoutes39)if(visualDir==route.path){
-  if(paint.size()!=route.size)return false;
-  for(unsigned n=0;n<route.count;++n){
-   const auto& link=lamps39[route.first+n];
-   if(!link.actor||link.actor>=firstTraffic)continue;
-   if(link.source>=route.size)return false;
-   usage.used[link.source]=true;
-  }
-  for(unsigned i=1;i<paint.size();++i)if(!usage.used[i]&&paint[i].data){
-   C3D_TexDelete(&paint[i]);paint[i]={};
-  }
-  return true;
+ ifstream images;
+ LampSelection39 route;
+ if(!route.load(images))return false;
+ for(unsigned n=0;n<route.count;++n){
+  const auto& link=route.links[n];
+  if(!link.actor||link.actor>=firstTraffic)continue;
+  if(link.source>=route.size)return false;
+  usage.used[link.source]=true;
  }
- return false;
+ for(unsigned i=1;i<paint.size();++i)if(!usage.used[i]&&paint[i].data){
+  C3D_TexDelete(&paint[i]);paint[i]={};
+ }
+ return true;
 }
 static bool loadGridLamps39(bool styled){
- const LampRoute39* route=nullptr;
- for(const auto& r:lampRoutes39)if(visualDir==r.path){route=&r;break;}
- if(!route||paint.size()!=route->size)return false;
  ifstream images;
+ LampSelection39 route;
+ if(!route.load(images))return false;
  unsigned paired=0;
- for(unsigned n=0;n<route->count;++n){
-  const auto& l=lamps39[route->first+n];
+ for(unsigned n=0;n<route.count;++n){
+  const auto& l=route.links[n];
   if(l.actor>=firstTraffic||(!l.actor&&styled))continue;
-  if(l.source>=route->size||l.actor>=gridCars||paint.size()+l.count>1024)return false;
+  if(l.source>=route.size||l.actor>=gridCars||paint.size()+l.count>1024)return false;
   const auto& old=paint[l.source];
   const auto format=l.rgba?GPU_RGBA4:GPU_RGBA5551;
   if(old.width!=l.w||old.height!=l.h||old.fmt!=format)return false;

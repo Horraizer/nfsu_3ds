@@ -1,6 +1,7 @@
 """Shared wheel deltas and the two LZ4 vinyl archives."""
 
 import ctypes as ct
+import hashlib
 import os
 import re
 import struct
@@ -129,7 +130,41 @@ def hubs(work, romfs, cars, keys):
         (romfs / "hubs35.bin").write_bytes(packed)
 
 
-def films(root, work, romfs):
+def console_films(work, outputs, index):
+    # Keep the exact supported car/key selection and the runtime lookup order.
+    # Recompute every offset and length from this edition. Repeated RLE blocks
+    # share the same compressed span within each of the two archives.
+    with ExitStack() as stack:
+        streams = [stack.enter_context(path.open("xb")) for path in outputs]
+        entries = [{}, {}]
+        spans = [{}, {}]
+        for car in sorted({car for car, key in index}):
+            with (work / (car + ".bin")).open("rb") as src:
+                while header := src.read(12):
+                    key, count, remap = struct.unpack("<III", header)
+                    token = car, key
+                    style = index[token][0]
+                    table = entries[style]
+                    if token in table or not 0 < count <= 524288 or remap > 1:
+                        raise ValueError(f"Bad vinyl {car}/{key}")
+                    raw = src.read(4 * count)
+                    if len(raw) != 4 * count:
+                        raise ValueError(f"Truncated vinyl {car}/{key}")
+                    digest = hashlib.sha256(raw).digest()
+                    if digest not in spans[style]:
+                        block = compress(raw, 8)
+                        stream = streams[style]
+                        spans[style][digest] = stream.tell(), len(block)
+                        stream.write(block)
+                    table[token] = struct.pack("<4I", *spans[style][digest], len(raw), remap)
+        for style, out in enumerate(streams):
+            for token, row in index.items():
+                if row[0] == style:
+                    out.write(entries[style][token])
+            out.write(struct.pack("<I4s", len(entries[style]), b"LY54"))
+
+
+def films(root, work, romfs, edition=None):
     # Use the runtime indices to reproduce both the ordering and deduplication.
     # A different compressed block length would invalidate offsets in the game.
     index = {}
@@ -141,6 +176,9 @@ def films(root, work, romfs):
             assert (car, int(k)) not in index
             index[car, int(k)] = (style, int(pos), int(m), int(n), int(remap))
     outputs = [romfs / "layers33.bin", romfs / "styles.bin"]
+    if edition:
+        console_films(work, outputs, index)
+        return
     with ExitStack() as stack:
         streams = [stack.enter_context(path.open("w+b")) for path in outputs]
         written = [{}, {}]

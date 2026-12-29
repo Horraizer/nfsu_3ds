@@ -102,20 +102,62 @@ def legacy_badges(path, dest, brands):
     )
 
 
-def decals(raw, work, romfs, cars):
+def gamecube_images(raw):
+    # GC uses half-size sponsor artwork and opaque brake maps. Expand texels
+    # before the usual 128-pixel cap. The transparent brake overlays must
+    # still match the stock texture in this edition's own packed car.
+    def image(texture, expand):
+        width, height, test, blend, pixels = texture
+        if expand:
+            rgba = np.frombuffer(pixels, "u1").reshape(height, width, 4)
+            pixels = rgba.repeat(2, axis=0).repeat(2, axis=1).tobytes()
+            width *= 2
+            height *= 2
+        return struct.pack("<4I", width, height, test, blend) + pixels
+
+    # Only the marks exporter's private intermediate files are rewritten.
+    brands, panels = badges46.panels(raw)
+    out = bytearray(struct.pack("<I", len(brands)))
+    for key, variants in brands.items():
+        out.extend(struct.pack("<I", key))
+        for token, texture in variants:
+            out.extend(struct.pack("<I", token))
+            out.extend(image(texture, True))
+    for slot, layout, data in panels:
+        out.extend(struct.pack("<3I", slot, layout, len(data) // 32))
+        out.extend(data)
+    raw.write_bytes(out)
+    brake = raw.with_suffix(".brake")
+    out = bytearray()
+    for level, wheel, material, texture, data in badges46.brakes(brake):
+        out.extend(struct.pack("<4I", level, wheel, material, texture is None))
+        if texture is not None:
+            out.extend(image(texture, not texture[3]))
+        out.extend(struct.pack("<I", len(data) // 32))
+        out.extend(data)
+    brake.write_bytes(out)
+
+
+def decals(raw, work, romfs, cars, edition=None):
     fitment = (ROOT / "fitment.h").read_text("ascii")
     brands = re.findall(r"brands\[\]=\{([^}]+)\}", fitment)
     assert len(set(brands)) == 1
     keys = sorted(int(k) for k in re.findall(r"(\d+)u", brands[0]))
     assert len(keys) == 22
     for car in cars:
+        if edition == "gc":
+            gamecube_images(raw / (car + ".raw"))
         legacy_badges(raw / (car + ".raw"), romfs / "shop" / car / "badges.bin", keys)
     subprocess.run(
         [sys.executable, "-B", ROOT / "badges46.py", raw, romfs / "shop"],
         cwd=work,
         check=True,
     )
-    assert (work / "marks46.inc").read_text("ascii") == (
-        ROOT / "marks46.inc"
-    ).read_text("ascii")
+    generated, source = work / "marks46.inc", ROOT / "marks46.inc"
+    if edition:
+        import editions
+        if editions.marks(generated, work / "extras46/marks") != editions.marks(source):
+            raise ValueError("Unexpected sponsor image or panel layout")
+    elif generated.read_text("ascii") != source.read_text("ascii"):
+        raise ValueError("Unexpected PC marks layout")
     (work / "extras46/marks").rename(romfs / "marks")

@@ -1,5 +1,6 @@
 # Reuse immutable world geometry and the original asphalt sources.
 import struct
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -99,9 +100,18 @@ print("checked support", len(floors))
 
 # Keep the lane stripe legible. Most lane textures are long strips.
 hi = {}
+console = __name__ == "__main__" and len(sys.argv) == 2
+if console:
+    import materials
+
+    slots = materials.indices(sys.argv[1])
+    strips = {slots[key] for key in materials.STRIPS}
+    aprons = {slots[key] for key in materials.APRONS}
 for i in sorted({int(meta[j][1]) for j in road}):
     w, h, fmt, b = tex[i]
-    if h != 1024 and i not in (92, 93, 94, 307, 352):
+    strip = i in strips if console else h == 1024
+    apron = i in aprons if console else i in (92, 93, 94, 307, 352)
+    if not strip and not apron:
         continue
     a = decode(*tex[i])
     # Preserve the original asphalt variation in the alpha channel as a small
@@ -111,7 +121,9 @@ for i in sorted({int(meta[j][1]) for j in road}):
     c[:, :, :3] = np.clip(
         (a[:, :, :3].astype(float) - 76) * 1.13 + 76 + ((lum - lum.mean()) * 0.054)[:, :, None], 0, 255
     )
-    hi[i] = tile(c, 512 if h == 1024 else 256, False)
+    hi[i] = tile(c, 512 if strip else 256, False)
+if console and set(hi) != strips | aprons:
+    raise ValueError("Missing Olympic road or lane marking")
 # Project a single RGBA cookie onto the actual packed triangles.
 # Data is stored top to bottom. Coordinates are in the car's right/forward axes.
 y, x = np.mgrid[-4:14:256j, -3.75:3.75:128j]

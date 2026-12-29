@@ -20,7 +20,6 @@ int main(int argc, char **argv) try {
         if (!good)
             throw std::runtime_error(error);
     };
-    UiTextureBank bank(dynamic);
     std::ofstream motion("motion.txt");
     std::set<unsigned> seen;
     // These are the playable career rounds in the handheld event map.
@@ -59,23 +58,31 @@ int main(int argc, char **argv) try {
                 bg = track == 1101 || track == 1102 || track >= 1106 ? "SPRINT_TRACKS_BACK2"
                                                                      : "SPRINT_TRACKS_BACK";
             Image background, spline;
-            need(bank.read(bin_hash(bg), background, error));
-            need(bank.read(bin_hash(line), spline, error));
-            if (background.width != 512 || background.height != 512 || spline.width != 512 ||
-                spline.height != 512)
-                return 6;
-            // The two retail planes have the same extent. Prefilter together for 240 lines.
+            need(texture(dynamic, bin_hash(bg), background, error));
+            need(texture(dynamic, bin_hash(line), spline, error));
+            // Console maps and splines may have different native resolutions.
+            // Composite on the same 512-square grid as the PC export.
+            auto plane = [](const Image& img) {
+                if (!img.width || !img.height || 512 % img.width || 512 % img.height ||
+                    img.rgba.size() != img.width * img.height * 4)
+                    throw std::runtime_error("Invalid event texture " + std::to_string(img.width)
+                                             + "x" + std::to_string(img.height));
+                return [&img](unsigned x, unsigned y) {
+                    return img.rgba.data() + 4 * ((y * img.height / 512) * img.width + x * img.width / 512);
+                };
+            };
+            auto base = plane(background);
+            auto overlay = plane(spline);
             std::vector<uint16_t> tile(256 * 256);
             for (unsigned y = 0; y < 256; ++y)
                 for (unsigned x = 0; x < 256; ++x) {
                     unsigned rgb[3] = {};
                     for (int i = 0; i < 4; ++i) {
-                        auto idx = 4 * ((y * 2 + i / 2) * 512 + x * 2 + i % 2);
-                        auto a = spline.rgba[idx + 3];
+                        auto bg_pixel = base(x * 2 + i % 2, y * 2 + i / 2);
+                        auto fg_pixel = overlay(x * 2 + i % 2, y * 2 + i / 2);
+                        auto a = fg_pixel[3];
                         for (unsigned k = 0; k < 3; ++k)
-                            rgb[k] +=
-                                (background.rgba[idx + k] * (255 - a) + spline.rgba[idx + k] * a + 127) /
-                                255;
+                            rgb[k] += (bg_pixel[k] * (255 - a) + fg_pixel[k] * a + 127) / 255;
                     }
                     auto d = (y / 8 * 32 + x / 8) * 64;
                     for (unsigned b = 0; b < 3; ++b)

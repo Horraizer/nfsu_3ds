@@ -1,4 +1,5 @@
 """Exercise the standalone CLI with a complete prepared RomFS and the real SDK."""
+from itertools import combinations
 from pathlib import Path
 import shutil
 import subprocess
@@ -43,8 +44,44 @@ def check(prepared, work):
     extra.write_bytes(b"unexpected")
     reject("Unexpected RomFS member extra.bin")
     extra.unlink()
+
+    bonus = ("Addons/M3GTR.audio.bin", "hud-M3GTR.bin", "shop/M3GTR/cars.bin")
+    present = [name for name in bonus if (root / name).is_file()]
+    if present and len(present) != len(bonus):
+        raise RuntimeError("The supplied test tree has an incomplete BMW group")
+    if present:
+        audio = root / bonus[0]
+        with audio.open("r+b") as stream:
+            first = stream.read(1)[0]
+            stream.seek(0)
+            stream.write(bytes([first ^ 1]))
+        reject("RomFS SHA-256 mismatch for " + bonus[0])
+        shutil.copyfile(prepared / bonus[0], audio)
+        for count in (1, 2):
+            for removed in combinations(bonus, count):
+                print("Omitting", ", ".join(removed), flush=True)
+                for name in removed:
+                    (root / name).unlink()
+                reject("Missing RomFS member " + min(removed))
+                for name in removed:
+                    shutil.copyfile(prepared / name, root / name)
+        for name in bonus:
+            (root / name).unlink()
+        wrong_type = root / "shop/M3GTR/cars.bin"
+        wrong_type.mkdir()
+        reject("Unexpected RomFS member shop/M3GTR/cars.bin")
+        wrong_type.rmdir()
+
+        field.unlink()
+        reject("Missing RomFS member field.bin")
+        field.write_bytes(original)
     subprocess.run(command, check=True)
-    romfs.verify(prepared, target)
+    romfs.verify(root, target)
+    if present:
+        for name in bonus:
+            shutil.copyfile(prepared / name, root / name)
+        subprocess.run(command, check=True)
+        romfs.verify(prepared, target)
 
 
 if __name__ == "__main__":

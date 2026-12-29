@@ -2,6 +2,9 @@
 // The permanent city has no groups for these collision proxies. Read the
 // exact same authored placements from another road of the installed pack.
 // No loads after grid setup. The buffer is immutable until the grid fence.
+#ifdef NFSU_3DS_EDITION
+using StreamGroup46=PropScene46::Stream;
+#else
 struct StreamGroup46 {
  u16 road,section,instance,source;
  u32 model,indexOffset,vertexOffset;
@@ -11,6 +14,7 @@ struct StreamGroup46 {
 };
 struct StreamArea46 {u16 road,section,start,count;};
 #include "stream46.inc"
+#endif
 
 struct StreamProps46 {
  static constexpr u32 bank=~2u,extraSlot=1023;
@@ -26,13 +30,23 @@ struct StreamProps46 {
  vector<Batch> batches;
  Vertex* vertices=nullptr;
  u16* indices=nullptr;
+#ifdef NFSU_3DS_EDITION
+ vector<C3D_Tex> images;
+#else
  C3D_Tex extra{};
+#endif
  unsigned live=0;
  bool memoryMiss=false;
  void release(){
   if(vertices)linearFree(vertices);
+#ifdef NFSU_3DS_EDITION
+  for(auto& t:images)if(t.data)C3D_TexDelete(&t);
+  images.clear();
+#else
   if(extra.data)C3D_TexDelete(&extra);
-  extra={};vertices=nullptr;indices=nullptr;live=0;memoryMiss=false;
+  extra={};
+#endif
+  vertices=nullptr;indices=nullptr;live=0;memoryMiss=false;
   vector<Entry>().swap(actors);vector<Batch>().swap(batches);
  }
  static u32 hash(const void* data,unsigned n,u32 h=2166136261u){
@@ -44,8 +58,16 @@ struct StreamProps46 {
  // batch. Preserve the original indices' order, UV, tint and material.
  template<class Read> bool load(unsigned road,unsigned textures,Read read){
   release();
+#ifdef NFSU_3DS_EDITION
+  const auto& streamGroups46=propScene.page.streams;
+  const auto& materials=propScene.page.images;
+  if(textures+materials.size()>texMask+1)return false;
+#endif
   unsigned nv=0,ni=0;
   for(const auto& row:streamGroups46)if(row.road==road){nv+=row.vertices;ni+=row.n;}
+#ifdef NFSU_3DS_EDITION
+  if(ni>262144)return false;
+#endif
   if(!nv)return true;
   if(nv>=65535||square::unit!=16)return false;
   const unsigned bytes=nv*sizeof(Vertex)+ni*sizeof(u16);
@@ -59,17 +81,28 @@ struct StreamProps46 {
   vector<Vertex> scratch;
   vector<u16> remap;
   unsigned v=0,i=0;
+#ifndef NFSU_3DS_EDITION
   bool needExtra=false;
+#endif
   for(const auto& row:streamGroups46)if(row.road==road){
+   unsigned slot=row.texture;
+#ifdef NFSU_3DS_EDITION
+   if(slot>=0xff00){
+    const unsigned material=slot-0xff00;
+    if(material>=materials.size())return false;
+    slot=texMask-material;
+   }else if(slot>=textures)return false;
+#else
    if(row.texture==extraSlot&&road==2)needExtra=true;
    else if(row.texture>=textures)return false;
+#endif
    if(actors.empty()||actors.back().row->section!=row.section||
       actors.back().row->instance!=row.instance){
     auto& entry=actors.emplace_back();
     entry.row=&row;entry.body.first=batches.size();entry.body.actor=~0u;
    }
    ++actors.back().body.count;
-   batches.push_back({i,row.n,row.texture,bank,0,0,0,0});
+   batches.push_back({i,row.n,slot,bank,0,0,0,0});
    parts.push_back({&row,i,v});
    i+=row.n;v+=row.vertices;
   }
@@ -115,6 +148,19 @@ struct StreamProps46 {
    if(at!=end)return false;
   }
   GSPGPU_FlushDataCache(vertices,bytes);
+#ifdef NFSU_3DS_EDITION
+  // Load the donor's exact image only when no target texture matches.
+  images.resize(materials.size());
+  for(unsigned j=0;j<images.size();++j){
+   const auto& t=materials[j];
+   auto& image=images[j];
+   if(!C3D_TexInit(&image,t.w,t.h,t.fmt?GPU_RGBA4:GPU_RGBA5551)){memoryMiss=true;return false;}
+   const unsigned n=t.w*t.h*2;
+   if(!read(t.source,t.offset,image.data,n)||hash(image.data,n)!=t.checksum)return false;
+   C3D_TexSetFilter(&image,GPU_LINEAR,GPU_LINEAR);
+   C3D_TexSetWrap(&image,GPU_REPEAT,GPU_REPEAT);C3D_TexFlush(&image);
+  }
+#else
   // Only road 2 lacks one of the source images. It uses the same native
   // texture format as the loaded city, with no extra slot in its table.
   if(needExtra){
@@ -125,6 +171,7 @@ struct StreamProps46 {
    C3D_TexSetFilter(&extra,GPU_LINEAR,GPU_LINEAR);
    C3D_TexSetWrap(&extra,GPU_REPEAT,GPU_REPEAT);C3D_TexFlush(&extra);
   }
+#endif
   return true;
  }
  static bool same(const StreamGroup46& row,const nfsu::RaceProp& p){
@@ -154,6 +201,10 @@ struct StreamProps46 {
  // Camera polygons from TRACKB 34151 and section lists from 34152.
  // The station selector still applies to every permanent city group.
  static bool resident(const StreamGroup46& row,float x,float y){
+#ifdef NFSU_3DS_EDITION
+  const auto& streamAreas46=propScene.page.areas;
+  const auto& streamPoints46=propScene.page.points;
+#endif
   for(const auto& z:streamAreas46)if(z.road==row.road&&z.section==row.section){
    bool inside=false;
    for(unsigned j=0,k=z.count-1;j<z.count;k=j++){

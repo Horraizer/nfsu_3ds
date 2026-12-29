@@ -9,9 +9,9 @@
  vector<TrafficVoices> trafficVoices;
  Sample environment[9];
  audio::TurboSoundTuning tune33{};
- static vector<uint8_t> soundBytes(const string& path){
+ static vector<uint8_t> soundBytes(const string& path,unsigned limit=1024*1024){
   ifstream f(path,ios::binary|ios::ate);
-  auto n=f.tellg();if(n<=0||n>1024*1024)return {};
+  auto n=f.tellg();if(n<=0||n>limit)return {};
   vector<uint8_t> bytes(static_cast<size_t>(n));
   if(!f.seekg(0)||!f.read((char*)bytes.data(),bytes.size()))return {};
   return bytes;
@@ -34,12 +34,12 @@
  void loadTraffic(const string& root,unsigned count){
   if(!count||root.empty()||count>nfsu::kRaceTrafficCapacity)return;
   try{
-   auto bytes=soundBytes(root+"Sound/IG_GLOBAL/ENV_COMMON_MB.abk");
+   auto bytes=soundBytes(root+"Sound/IG_GLOBAL/ENV_COMMON_MB.abk",banks.traffic);
    if(bytes.empty())return;
    auto bank=audio::parse_abk(bytes);
    for(auto& a:bank.samples){
     if(!(a.index>=1&&a.index<=3)&&!(a.index>=6&&a.index<=8))continue;
-    if(!a.frames||a.frames>180000||a.channels!=1||!a.rate||a.rate>48000)return;
+    if(!a.frames||a.frames>180000||a.channels!=1||!a.rate||a.rate>maxTrafficHz)return;
     auto& c=environment[a.index];c.rate=a.rate;c.begin=a.loop_start;c.end=a.loop_end;
     c.data.resize(a.frames);size_t pos=0;
     audio::decode_bank_sample(bytes,a,[&](const uint8_t* src,size_t n){

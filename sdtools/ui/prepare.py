@@ -8,12 +8,16 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 import textures
 
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import editions
+
 SWITCH_HINT = (r"Left Stick: Steer   ZR: Accelerate   ZL: Brake   B: Handbrake\n"
                "A: Nitrous   X: Camera   R3: Look Back   +: Pause")
 HANDHELD_HINT = (r"Circle Pad: Steer   R or A: Gas   L or B: Brake\n"
@@ -66,12 +70,14 @@ def check(folder, expected, *, partial=False):
             continue
         with (folder/name).open("rb") as stream:
             actual = hashlib.file_digest(stream, "sha256").hexdigest()
-        if actual != digest:
+        if not (folder/name).stat().st_size:
+            raise ValueError(f"Empty UI file {name}")
+        if digest is not None and actual != digest:
             hint = " Use LZ4 1.9.4." if name == "book33.bin" else ""
             raise ValueError(f"{name} differs from the 3DS build ({actual}).{hint}")
 
 
-def convert(temp, pc, port, expected):
+def convert(temp, pc, port, expected, edition=None):
     env = dict(os.environ, TMP=str(temp), TEMP=str(temp), TMPDIR=str(temp))
     ffmpeg = tool("ffmpeg")
     lz4 = ct.CDLL(str(tool("lz4-1.dll")))
@@ -80,7 +86,7 @@ def convert(temp, pc, port, expected):
     binary = build(temp, port, env)
     subprocess.run([binary, "--extract", pc], cwd=temp, env=env, check=True)
     textures.icons(temp)
-    textures.covers(temp, lz4)
+    textures.covers(temp, lz4, edition)
     textures.room(temp)
     check(temp/"romfs", expected, partial=True)
 
@@ -97,16 +103,19 @@ def convert(temp, pc, port, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("pc", "addons", "output", "work"):
-        parser.add_argument("--"+name, type=Path, required=True)
+        parser.add_argument("--"+name, type=Path, required=name != "addons")
+    parser.add_argument("--edition", choices=editions.ID)
     args = parser.parse_args()
     if not os.environ.get("PORT_ROOT"):
         parser.error("set PORT_ROOT to the host port source tree")
     port = Path(os.environ["PORT_ROOT"]).resolve(strict=True)
     pc = args.pc.resolve(strict=True)
+    if args.edition:
+        editions.banks(pc, args.edition)
     work = args.work.resolve()
     # M3 instruments come from the port handling table. This subset needs
     # no external SD files and does not read or write the supplied addons.
-    inputs = (pc, args.addons.resolve())
+    inputs = (pc,) if args.addons is None else (pc, args.addons.resolve())
     dest = work/"romfs"
     for path in (work, dest, dest/"loading"):
         if any(path.resolve().is_relative_to(root) for root in inputs):
@@ -122,14 +131,18 @@ def main():
         digest, name = line.split()
         if Path(name).parent not in (Path("."), Path("loading")) or name in expected:
             raise ValueError(f"Invalid UI output name {name}")
-        expected[name] = digest
+        expected[name] = None if args.edition else digest
     if len(expected) != 38:
         raise ValueError("Incomplete UI manifest")
 
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ui-", dir=work) as scratch:
         temp = Path(scratch)
-        convert(temp, pc, port, expected)
+        convert(temp, pc, port, expected, args.edition)
+        if args.addons is None:
+            # The shared exporter also renders a gauge from the handling table.
+            # Keep it in the temporary directory when the car is unavailable.
+            del expected["hud-M3GTR.bin"]
         # Publish only verified files, preserving all other RomFS producers.
         (dest/"loading").mkdir(parents=True, exist_ok=True)
         for name in expected:

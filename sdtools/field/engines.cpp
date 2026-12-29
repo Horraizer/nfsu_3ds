@@ -22,7 +22,11 @@ struct Info {
     unsigned tier, group, params, bank[3][2];
 };
 constexpr Info cars[] = {
+#ifdef UG_EDITION_ACTORS
+#include "edition_actors.inc"
+#else
 #include "../../actors33.inc"
+#endif
 };
 
 static void write_file(const fs::path &path, const std::string &bytes) {
@@ -48,9 +52,15 @@ static std::string read_bank(const fs::path &path, const Info &info) {
     audio::EngineAudioGraph graph;
     graph.load(data, info.group, info.tier);
     auto bank = audio::parse_abk(data);
+    // Normalized PS2 and Xbox engine loops retain their authored clock rates.
+#ifdef UG_EDITION_ACTORS
+    constexpr unsigned max_rate = 48155;
+#else
+    constexpr unsigned max_rate = 48000;
+#endif
     unsigned mask = 0;
     for (const auto &sample : bank.samples) {
-        if (!sample.rate || sample.rate > 48000 || sample.channels != 1 || sample.index < 1 ||
+        if (!sample.rate || sample.rate > max_rate || sample.channels != 1 || sample.index < 1 ||
             sample.index > 4 || !sample.frames || sample.frames > 250000)
             throw std::runtime_error("Invalid sample in " + path.string());
         mask |= 1u << (sample.index - 1);

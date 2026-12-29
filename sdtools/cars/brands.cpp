@@ -29,12 +29,11 @@ int main(int argc, char** argv) try {
     vector<unsigned char> buf;
     problems.clear();
     need(load_race_image(root / name, buf, problems, limits));
-    UiTextureBank bank(buf);
     cout << name << " need " << keys.size() << endl;
     for (auto it = keys.begin(); it != keys.end();) {
       Image img;
       error.clear();
-      if (!bank.read(it->first, img, error)) {
+      if (!texture(buf, it->first, img, error)) {
         ++it;
         continue;
       }

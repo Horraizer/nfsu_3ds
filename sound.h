@@ -89,7 +89,7 @@ struct MotorSound {
    vector<uint8_t> b(n);read(b.data(),n);
    graph[bank].load(b,group,upgrade);
    for(const auto& s:au::parse_abk(b).samples){
-    if(s.index<1||s.index>4||(s.rate!=rate&&s.rate!=32000&&s.rate!=44100)||s.channels!=1||s.frames>250000)return false;
+    if(s.index<1||s.index>4||!au::engine_sample_rate(s.rate,false)||s.channels!=1||s.frames>250000)return false;
     auto& c=clip[bank][s.index-1];c.sourceRate=s.rate;c.pcm.resize(s.frames);size_t off=0;
     au::decode_bank_sample(b,s,[&](const uint8_t*p,size_t bytes){
      if(bytes%2||off+bytes/2>c.pcm.size())throw runtime_error("pcm");
@@ -158,6 +158,7 @@ struct MotorSound {
     if(retrigger){v.pos=0;v.id=sig.sample;v.gain=0;}
     if(!v.id)continue;
     auto& c=clip[k][v.id-1];int target=play?clamp<int>(sig.gain_q15,0,32767):0;
+    // Q12 pitch * rate + rounding stays below 2^30 even at 48155 Hz.
     int pitch=int((clamp<int>(sig.pitch_q12,128,16384)*c.sourceRate+rate/2)/rate);
     if(retrigger)v.pitch=pitch;
     int g0=v.gain*256,p0=v.pitch*256,dg=(target-v.gain)*256/int(step),dp=(pitch-v.pitch)*256/int(step);

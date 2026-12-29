@@ -1,5 +1,6 @@
 #pragma once
 #include "songs.h"
+#include "career_hub.h"
 #include "route44.h"
 #include "nfsu/race_pause.h"
 static const u32 ice=0xffffd269,white=0xfffaf7ed,gold=0xff50d4ff;

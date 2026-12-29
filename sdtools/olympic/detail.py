@@ -2,6 +2,7 @@
 
 import collections
 import struct
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -240,6 +241,13 @@ windows = {
 }
 lit = {147, 159, 160, 276, 278, 343, 401, 531, 583, 596, 614, 638, 651}
 plainroad = {91, 92, 94, 307}
+if __name__ == "__main__" and len(sys.argv) == 2:
+    import materials
+
+    slots = materials.indices(sys.argv[1])
+    walls, windows, lit, plainroad = (
+        {slots[key] for key in group} for group in (walls, windows, lit, plainroad)
+    )
 assert len(orig) == 664 and all(k in pave for k in plainroad)
 
 

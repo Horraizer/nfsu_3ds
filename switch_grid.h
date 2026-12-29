@@ -354,7 +354,7 @@ static bool loadField(unsigned key){
 }
 // Read only the selected index and vertex spans from the installed road
 // archive. Nothing is read during frame preparation or GPU submission.
-static void loadStreamProps46(){
+static bool loadStreamProps46(){
  unique_ptr<FILE,int(*)(FILE*)> file(nullptr,fclose);
  unsigned current=0;
  auto read=[&](unsigned road,unsigned offset,void* data,unsigned n){
@@ -378,10 +378,15 @@ static void loadStreamProps46(){
     streamProps.bind(*engine.session);
     careerTrace("streamed props road=%u actors=%u",roadKey,unsigned(streamProps.actors.size()));
    }
-   return;
+   return true;
   }
  }catch(const bad_alloc&){}
  streamProps.release();careerTrace("streamed props unavailable road=%u",roadKey);
+#ifdef NFSU_3DS_EDITION
+ return false;
+#else
+ return true;
+#endif
 }
 static bool prepareGrid(){
  geometry.valid=false;
@@ -424,7 +429,7 @@ static bool prepareGrid(){
  const auto loadUs=(svcGetSystemTick()-worldReady)*1000000ULL/SYSCLOCK_ARM11;
  // Existing grid assets have priority. Bind before the first world tick
  // without including optional donor reads in the simulation clock.
- loadStreamProps46();
+ if(!loadStreamProps46()){engine.error="streamed props";return false;}
  if(!engine.firstStep(loadUs))return false;
  careerTrace("race audio music=%d motor=%d fx=%d",int(music.worker!=nullptr),int(audio),int(motor.fx.ready));
  resourceChanged=true;

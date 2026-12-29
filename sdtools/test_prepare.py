@@ -42,6 +42,46 @@ class Checks(unittest.TestCase):
         self.assertIn("missing output romfs/cue32.bin from pack", errors)
         self.assertIn("missing output 3ds/UGCareer31/roads30.bin from roads", errors)
 
+    def test_underground_only(self):
+        pc = self.root / "pc"
+        pc.mkdir()
+        argv = ["prepare.py", "--pc", str(pc), "--work", str(self.work),
+                "--output", str(self.output)]
+        with patch.object(sys, "argv", argv):
+            args = prepare.arguments()
+        self.assertIsNone(args.addons)
+        (args.work / "pack").mkdir(parents=True)
+        with patch.object(prepare.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            for name in prepare.PHASES:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    prepare.phase(args, name)
+                self.assertNotIn("--addons", run.call_args.args[0])
+
+        full = prepare.catalog()
+        stock = prepare.catalog(with_addons=False)
+        self.assertEqual(full.keys() - stock.keys(), {
+            "romfs/Addons/M3GTR.audio.bin",
+            "romfs/hud-M3GTR.bin",
+            "romfs/shop/M3GTR/cars.bin",
+        })
+        self.assertEqual(sum(name.startswith("romfs/shop/") and name.endswith("/cars.bin")
+                             for name in stock), 20)
+        self.assertFalse(any(row["source"].startswith("addons/") for row in stock.values()))
+        prepare.direct_files(args, {})
+
+    def test_explicit_addons_require_every_input(self):
+        self.args.addons = self.root / "addons"
+        self.args.addons.mkdir()
+        files = {name: entry for name, entry in prepare.catalog().items()
+                 if entry["source"].startswith("addons/")}
+        with self.assertRaises(ValueError) as failure:
+            prepare.direct_files(self.args, files)
+        for name in ("M3GTR.bin", "M3GTR.garage.bin", "M3GTR.audio.bin"):
+            self.assertIn(name, str(failure.exception))
+        self.assertFalse(self.work.exists())
+        self.assertFalse(self.output.exists())
+
     def grid_args(self, cache, extra=()):
         pc = self.root / "pc"
         pc.mkdir(exist_ok=True)
@@ -65,6 +105,7 @@ class Checks(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     prepare.phase(args, name)
                 command = run.call_args.args[0]
+                self.assertEqual(command[command.index("--addons") + 1], args.addons)
                 if name == "roads":
                     self.assertEqual(command[-2:], ["--reuse-grids", cache.resolve()])
                 else:

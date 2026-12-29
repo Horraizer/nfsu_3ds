@@ -3,6 +3,9 @@
  nfsu::CareerInfoMenu info40;
  nfsu::CareerInfoValues stats40;
  string hubNotice;
+ CareerHub careerHub()const{
+  return {!campaign.available.empty(),campaign.profile.can_start_new_game_plus()};
+ }
  bool finale40()const{
   return !acknowledged40&&!campaign.catalog.free_drive()&&campaign.profile.can_start_new_game_plus();
  }
@@ -56,9 +59,10 @@
    text(24,78,"Your current profile will be kept.",white,.82f,277);
    text(20,146,"A   Create      B   Cancel",ice,.94f,280);return;
   }
-  const char* const items[]={campaign.profile.can_start_new_game_plus()?"New Game+":campaign.packComplete?"No events":"Go Race","Customize","Rankings","Statistics","Save Game","Magazines"};
-  for(unsigned i=0;i<6;i++){
-   text(23+144*(i%2),49+23*(i/2),string(i==hubRow?"> ":"  ")+items[i],i==hubRow?gold:white,.86f,136);
+  const auto hub=careerHub();
+  for(unsigned i=0;i<hub.size();i++){
+   const unsigned y=hub.size()==7?38+20*(i/2):49+23*(i/2);
+   text(23+144*(i%2),y,string(i==hubRow?"> ":"  ")+hub.entry(i).label,i==hubRow?gold:white,.86f,136);
   }
   text(23,118,hubNotice.empty()?"Style   "+to_string(campaign.profile.style_points):hubNotice,hubNotice.empty()?ice:gold,.79f,278);
   text(15,145,"A   Select       X   Customize",white,.83f,291);

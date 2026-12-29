@@ -484,13 +484,28 @@ struct M3EngineAudio {
     bool loaded_pedal=false;
     float throttle=0,cut=0;
 
+    // The two donor packs share Ginsu sweeps. The PS2 pack keeps its
+    // original engine bank and expands the two SPU banks to PCM at build time.
+    struct Layout {
+        std::size_t engine, whine, effects;
+        const char* digest;
+        constexpr std::size_t bytes() const {return engine+97472+40045+whine+effects;}
+    };
+    static constexpr Layout pc{111960,21236,35168,
+        "E5F297A36BB368DDAC11FB2A3F3933459E595C64F09AEC0DAE5E6C659CDE861C"};
+    static constexpr Layout ps2{112984,52980,111072,
+        "7EE6868ADAC986D20FCA6B7E8541DC4AC7D79D29269EE4CADC9E88E915A36E4B"};
+
     static std::shared_ptr<M3EngineAudio> try_load(const std::filesystem::path& root) noexcept {
         try {
             std::ifstream f(root/"Addons"/"M3GTR.audio.bin",std::ios::binary|std::ios::ate);
-            if(!f||f.tellg()!=std::streamoff(kM3AudioBytes))return {};
+            static_assert(pc.bytes()==kM3AudioBytes);
+            const std::streamoff length=f.tellg();
+            const auto& layout=length==std::streamoff(ps2.bytes())?ps2:pc;
+            if(!f||length!=std::streamoff(layout.bytes()))return {};
             f.seekg(0);
             auto result=std::make_shared<M3EngineAudio>();
-            result->load(f);
+            result->load(f,layout);
             return result;
         }catch(const std::exception&){
             // Never publish partially decoded voices. The caller will load
@@ -499,11 +514,10 @@ struct M3EngineAudio {
         }
     }
 
-    void load(std::ifstream& f) {
-        std::vector<std::uint8_t> audio(kM3AudioBytes);
+    void load(std::ifstream& f,const Layout& layout) {
+        std::vector<std::uint8_t> audio(layout.bytes());
         if(!f.read(reinterpret_cast<char*>(audio.data()),std::streamsize(audio.size()))||
-           sha256_hex(sha256(audio.data(),audio.size()))!=
-            "E5F297A36BB368DDAC11FB2A3F3933459E595C64F09AEC0DAE5E6C659CDE861C")
+           sha256_hex(sha256(audio.data(),audio.size()))!=layout.digest)
             throw std::runtime_error("invalid M3 engine audio");
         auto next=audio.cbegin();
         const auto take=[&](std::size_t size) {
@@ -511,11 +525,11 @@ struct M3EngineAudio {
             const auto pos=next;next+=std::ptrdiff_t(size);
             return std::vector<std::uint8_t>(pos,next);
         };
-        auto b=take(111960);auto bank=parse_abk(b);
+        auto b=take(layout.engine);auto bank=parse_abk(b);
         for(unsigned i=0;i<loops.size();++i)loops[i]=decode_clip(b,bank,i+1);
         power.decode(take(97472));coast.decode(take(40045));
-        b=take(21236);whine=decode_clip(b,parse_abk(b),1);
-        b=take(35168);bank=parse_abk(b);
+        b=take(layout.whine);whine=decode_clip(b,parse_abk(b),1);
+        b=take(layout.effects);bank=parse_abk(b);
         // SWTN_CAR_66_MB has two modules. CAR_SWTN uses shift
         // selectors 0/1. CAR_Sputter has two players sharing table 0x958.
         for(unsigned i=0;i<sweets.size();++i)sweets[i]=decode_clip(b,bank,i+1);

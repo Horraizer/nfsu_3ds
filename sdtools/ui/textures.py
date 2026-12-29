@@ -57,12 +57,13 @@ def icons(temp):
     (temp/"romfs/icons.bin").write_bytes(header + tile(atlas, 512, True)[12:])
 
 
-def covers(temp, lz4):
+def covers(temp, lz4, edition=None):
     # book33.inc is compiled into the game. Lexical filename order and the
     # exact compressed lengths are part of its lookup table.
     layers = sorted((temp/"covers").glob("*.raw"))
     if len(layers) != 72:
         raise ValueError(f"Expected 72 cover layers, got {len(layers)}")
+    directory = bytearray()
     compressed = ct.create_string_buffer(131072+4096)
     with (temp/"romfs/book33.bin").open("wb") as out:
         for path in layers:
@@ -76,7 +77,12 @@ def covers(temp, lz4):
             size = lz4.LZ4_compress_HC(raw, compressed, len(raw), len(compressed), 8)
             if size <= 0:
                 raise ValueError(f"LZ4 failed for {path.name}")
+            if edition:
+                directory.extend(struct.pack("<II", out.tell(), size))
             out.write(compressed.raw[:size])
+        if edition:
+            out.write(directory)
+            out.write(struct.pack("<I4s", len(layers), b"BK54"))
 
 
 def room(temp):

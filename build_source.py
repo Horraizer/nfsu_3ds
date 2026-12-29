@@ -3,6 +3,7 @@ import argparse
 import csv
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -12,6 +13,9 @@ import struct
 import subprocess
 import tempfile
 import zlib
+
+from sdtools import editions, m3_files
+from sdtools.m3_files import M3_FILES
 
 ROOT = Path(__file__).resolve().parent
 GAME = "UGCareer50.3dsx"
@@ -51,12 +55,15 @@ def checked_bank(pc, name):
     return data
 
 
-def layout(pc):
+def layout(pc, edition=None):
     # Only indices and offsets enter the executable. Read menu bytes and
     # vehicle audio parameters from the identical banks on the SD card.
-    global_b = checked_bank(pc, "Global/GLOBALB.BUN")
-    ingame = checked_bank(pc, "Global/INGAMEB.BUN")
-    menu = 0x175E0C
+    if edition:
+        global_b, ingame, menu, first = editions.banks(pc, edition)
+    else:
+        global_b = checked_bank(pc, "Global/GLOBALB.BUN")
+        ingame = checked_bank(pc, "Global/INGAMEB.BUN")
+        menu, first = 0x175E0C, 1678864
     size, = struct.unpack_from("<I", ingame, menu + 12)
     if ingame[menu:menu + 4] != b"JDLZ" or not 16 < size <= len(ingame) - menu:
         raise ValueError("Invalid menu layout")
@@ -67,7 +74,7 @@ def layout(pc):
         "inline constexpr Car turbos[]={",
     ]
     for i in range(20):
-        record = 1678864 + i * 3216
+        record = first + i * 3216
         car = global_b[record:record + 16].split(b"\0")[0].decode("ascii")
         if not re.fullmatch("[A-Z0-9]+", car):
             raise ValueError("Invalid car record")
@@ -155,7 +162,8 @@ def export_source(dst):
     _, files = sources()
     dst.mkdir(parents=True)
     files.extend(["sources.txt", "includes.txt", "build_source.py", "BUILD_SOURCE.md",
-                  "sdtools/catalog.tsv", "tests50/pack_romfs.py", "tests50/romfs.py"])
+                  "sdtools/catalog.tsv", "sdtools/m3_files.py", "sdtools/editions.py", "sdtools/normalized.tsv",
+                  "sdtools/roads/anchors54.py", "tests50/pack_romfs.py", "tests50/romfs.py"])
     for name in files:
         path = dst / name
         data = (ROOT / name).read_bytes()
@@ -184,23 +192,27 @@ def verify(path):
             raise ValueError("Legacy or probe path " + marker.decode())
 
 
-def build(pc, sdk, work, jobs, run, routes):
+def build(pc, sdk, work, jobs, run, routes, edition=None):
     cc = sdk / "devkitARM/bin/arm-none-eabi-g++.exe"
     tools = sdk / "tools/bin"
     ctru = sdk / "libctru"
     units, files = sources()
-    (work / "layout50.h").write_bytes(layout(pc))
+    (work / "layout50.h").write_bytes(layout(pc, edition))
     for name in files:
         dest = work / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, dest)
+    if edition:
+        (work / "actors33.inc").write_bytes(editions.actors(pc, edition))
+        (work / "marks46.inc").write_bytes(editions.marks(ROOT / "marks46.inc"))
     stage_routes(work, routes)
+    defines = [f"-DNFSU_3DS_EDITION={editions.ID[edition]}"] if edition else []
     for name in ("road", "static", "wet"):
         run(tools / "picasso.exe", "-o", name + ".shbin", "shaders/" + name + ".v.pica")
 
     def compile_one(name):
         obj = Path(name).stem + ".o"
-        run(cc, *FLAGS, "-I.", "-Icore/include", "-Icore/src", "-Iport",
+        run(cc, *FLAGS, *defines, "-I.", "-Icore/include", "-Icore/src", "-Iport",
             "-I" + (ctru / "include").as_posix(), "-Wno-subobject-linkage",
             "-c", name, "-o", obj)
         if (work / obj).stat().st_size == 0:
@@ -237,8 +249,84 @@ def romfs_catalog():
                     or any(not re.fullmatch("[0-9a-f]{64}", h) for h in hashes)):
                 raise ValueError("Invalid RomFS catalog entry " + key)
             expected[name] = size, hashes
-    if len(expected) != 967:
+    if len(expected) != 967 or not M3_FILES.issubset(expected):
         raise ValueError("Incomplete RomFS catalog in sdtools/catalog.tsv")
+    return expected
+
+
+def read_manifest(root, edition):
+    report = json.loads((root.parent / "manifest.json").read_text("ascii"))
+    if (not isinstance(report, dict) or report.get("edition") != edition
+            or report.get("complete") is not True or report.get("errors") != []
+            or not isinstance(report.get("files"), dict)):
+        raise ValueError(f"Expected a complete {edition or 'pc'} manifest next to romfs/")
+    donor = None
+    if any("romfs/" + name in report["files"] for name in M3_FILES):
+        donor = m3_files.manifest_donor(report["files"], edition)
+    # Legacy PC donor manifests predate the explicit donor field.
+    if "donor" in report or donor == "ps":
+        if not donor or report.get("donor") != donor:
+            raise ValueError("Mismatched BMW donor in manifest")
+    return report, donor
+
+
+def pc_catalog(root):
+    expected = romfs_catalog()
+    if (root.parent / "manifest.json").is_file():
+        _, donor = read_manifest(root, None)
+    elif any((root / name).exists() for name in M3_FILES):
+        # Legacy standalone directories have no report. Select a candidate
+        # by audio size, then check ALL three hashes in the packed archive.
+        audio = "Addons/M3GTR.audio.bin"
+        path = root / audio
+        donor = "ps" if path.is_file() and path.stat().st_size != expected[audio][0] else "pc"
+    else:
+        donor = None
+    if not donor:
+        return {k: row for k, row in expected.items() if k not in M3_FILES}
+    if donor != "pc":
+        for name, (size, digest) in m3_files.expected(donor).items():
+            expected[name] = size, {digest}
+    return expected
+
+
+def console_catalog(root, edition):
+    """Require the complete same-edition manifest written by sdtools/prepare.py."""
+    report, donor = read_manifest(root, edition)
+    files = report["files"].copy()
+    inputs = editions.normalized(edition)
+    expected = {}
+    with (ROOT / "sdtools/catalog.tsv").open(encoding="ascii", newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    rows.extend(dict(path=key, source=source) for key, source in editions.EXTRA_OUTPUTS.items())
+    for row in rows:
+        key = row["path"]
+        if not donor and key.removeprefix("romfs/") in M3_FILES:
+            continue
+        item = files.pop(key, None)
+        if (not isinstance(item, dict) or item.get("status") != edition
+                or type(item.get("size")) is not int or item["size"] <= 0
+                or not isinstance(item.get("sha256"), str)
+                or not re.fullmatch("[0-9a-f]{64}", item["sha256"])):
+            raise ValueError("Missing or invalid console manifest entry " + key)
+        source = row["source"]
+        if source.startswith("pc/"):
+            name = source[3:]
+            source = edition + "/" + name
+            if inputs[name] != (item["size"], item["sha256"]):
+                raise ValueError("Wrong console input identity " + name)
+        if item.get("source") != source:
+            raise ValueError("Wrong console build source " + key)
+        if key.startswith("romfs/"):
+            expected[key[6:]] = item["size"], {item["sha256"]}
+    routes = files.pop("3ds/UGCareer31/routes30.bin", None)
+    bonus = len(M3_FILES) if donor else 0
+    if (files or len(expected) != 965 + bonus or len(report["files"]) != 995 + bonus
+            or not isinstance(routes, dict) or routes.get("status") != "index"
+            or routes.get("size") != 12 * 5180 or routes.get("source") != "roads"
+            or not isinstance(routes.get("sha256"), str)
+            or not re.fullmatch("[0-9a-f]{64}", routes["sha256"])):
+        raise ValueError("Incomplete console SD manifest")
     return expected
 
 
@@ -248,7 +336,8 @@ def check_members(root, expected):
         name = path.relative_to(root).as_posix()
         if path.is_symlink() or getattr(path.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
             raise ValueError("Unexpected RomFS link " + name)
-        if path.is_dir():
+        # A directory in a bonus file's place is not an omitted bonus.
+        if path.is_dir() and name not in expected and name not in M3_FILES:
             continue
         if name not in missing or not path.is_file():
             raise ValueError("Unexpected RomFS member " + name)
@@ -257,6 +346,7 @@ def check_members(root, expected):
         missing.remove(name)
     if missing:
         raise ValueError("Missing RomFS member " + min(missing))
+    return expected
 
 
 def check_archive(path, expected):
@@ -319,9 +409,11 @@ def check_archive(path, expected):
             raise ValueError("Invalid RomFS file table")
 
 
-def pack(root, sdk, work, run):
-    expected = romfs_catalog()
-    check_members(root, expected)
+def pack(root, sdk, work, run, edition=None):
+    catalog = console_catalog(root, edition) if edition else pc_catalog(root)
+    expected = check_members(root, catalog)
+    if edition:
+        editions.check_tables(root, edition)
     path = work / ARCHIVE.name
     run(sdk / "tools/bin/mkromfs3ds.exe", root, path.name)
     check_archive(path, expected)
@@ -338,7 +430,10 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--devkitpro", type=Path, help="Windows SDK directory")
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
+    parser.add_argument("--edition", choices=editions.BANKS, help="Use normalized console banks")
     args = parser.parse_args()
+    if args.edition and args.export_source:
+        parser.error("--edition requires --pc or --pack-romfs")
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if args.routes and not args.pc:
@@ -362,9 +457,9 @@ def main():
             subprocess.run(command, cwd=work, env=env, check=True)
 
         if args.pc:
-            product = build(root, sdk, work, args.jobs, run, args.routes)
+            product = build(root, sdk, work, args.jobs, run, args.routes, args.edition)
         else:
-            product = pack(root, sdk, work, run)
+            product = pack(root, sdk, work, run, args.edition)
         product.replace(dst)
         print(dst.name, dst.stat().st_size, "bytes")
 
