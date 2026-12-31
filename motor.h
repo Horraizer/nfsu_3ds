@@ -239,8 +239,12 @@ struct Drive {
         }else{
             if(!session->prepare_road_grid(grid.spacing,grid.clearance,error))return false;
             if(drag()){
-                auto countdown=grid.countdown;unsigned tail=grid.tail;
-                if(stream&&session->traffic()){
+                // A drag without a traffic pool draws no scene. In particular,
+                // DED1 can still carry the unrelated intro countdown.
+                const bool hasTraffic=session->traffic()!=nullptr;
+                float countdown=hasTraffic?grid.countdown:kRaceCountdownStepSeconds;
+                unsigned tail=hasTraffic?grid.tail:0;
+                if(stream&&hasTraffic){
                     if(!stream->dragClock(root,unsigned(grid.racers.size()+1),grid.position,
                                          session->world_random_state(),countdown,tail)){error="drag clock";return false;}
                 }else if(!stream&&grid.timed)*random=grid.clockSeed;
@@ -248,7 +252,7 @@ struct Drive {
                 // packed clock can belong to a different playlist draw.
                 // Use this grid's release-to-end interval and let firstStep
                 // supply the measured loading time on a fresh traffic start.
-                const float end=!sameRace&&!grid.traffic.empty()?3.F*countdown+float(tail)/30.F:0.F;
+                const float end=!sameRace&&hasTraffic?3.F*countdown+float(tail)/30.F:0.F;
                 if(!session->start(error,nullptr,countdown,0,0,end))return false;
                 if(tail)session->set_traffic_scene_tail(tail);
             }else if(!opening.load(root,*session,event,race.slot.track,grid.position,error)||
