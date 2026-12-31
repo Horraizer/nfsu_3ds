@@ -121,7 +121,10 @@ class Pages:
 
 # Digests bind names, lengths and decoded PC USA payloads. Compressor
 # output and host ABI padding have no effect on these identities.
-GRID_DIGEST = "e4d26307c181e47716b85de2df561d308cf33825b0ae07f8142dc15a2b28f2e8"
+# A 56 cache carries the old drag playlist clocks. Drive chooses the clock
+# after staging, so either complete cache is usable without rewriting the SD.
+GRID_DIGEST = "330ad9ffe757f01b37a0d96be341074c6e242d91058ec3d1cfb14a470485be65"
+LEGACY_GRID_DIGEST = "e4d26307c181e47716b85de2df561d308cf33825b0ae07f8142dc15a2b28f2e8"
 WORLD_DIGEST = "af3b5cffbe4f3b48cd97995c8ad3f81e57ae194537b0e2fb8a29744851dd878c"
 ROMFS_DIGEST = "d21771e67d38bae5e14b1f7810941b5f3618a07acf7cda005b58cb43be125ad2"
 
@@ -155,8 +158,8 @@ def validate_content(names, hashes, grids):
     for name, size in names.items():
         if (name.count("/") == 2) == grids:
             digest.update(name.encode("ascii") + b"\0" + struct.pack("<I", size) + hashes[name])
-    expected = GRID_DIGEST if grids else WORLD_DIGEST
-    if digest.hexdigest() != expected:
+    expected = (GRID_DIGEST, LEGACY_GRID_DIGEST) if grids else (WORLD_DIGEST,)
+    if digest.hexdigest() not in expected:
         group = "grid" if grids else "world"
         raise ValueError(f"Unexpected {group} content: {digest.hexdigest()}")
 

@@ -55,6 +55,17 @@ class RoadDataTests(unittest.TestCase):
             record[spec + 643] = 99
             path.write_bytes(record)
             archive.validate_cache(names, self.root)
+            # The complete old grid set remains valid, but a combination
+            # of legacy and freshly generated clocks must fail.
+            with patch.object(archive, "GRID_DIGEST", "new"), patch.object(
+                archive, "LEGACY_GRID_DIGEST", identity
+            ):
+                archive.validate_cache(names, self.root)
+                record[24] = 1
+                path.write_bytes(record)
+                with self.assertRaisesRegex(ValueError, "Unexpected grid content"):
+                    archive.validate_cache(names, self.root)
+            record[24] = 0
             record[spec + 642] = 1
             path.write_bytes(record)
             with self.assertRaisesRegex(ValueError, "Unexpected grid content"):
