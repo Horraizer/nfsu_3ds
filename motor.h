@@ -112,7 +112,7 @@ struct Drive {
         course.name="TRACKB"+std::to_string(race.slot.track)+".LZC";
         return configure(bundle);
     }
-    bool configure(const std::string& bundle){
+    bool configure(const std::string& bundle,bool sameRace=false){
         session.reset();ai.reset();grid={};error.clear();
         FILE* f=nullptr;
         const auto fieldName=event&&!drift()&&difficulty!=1?"field"+std::to_string(difficulty)+".bin":std::string("field.bin");
@@ -175,7 +175,7 @@ struct Drive {
                 r.spec=tuned;
             }
         }
-        return reset(false);
+        return reset(sameRace);
     }
     bool reset(bool sameRace=true){
         session.reset();crashRoad.reset();ai=std::make_unique<IntroAiPlanner>();opening={};clock.reset();
@@ -244,8 +244,13 @@ struct Drive {
                     if(!stream->dragClock(root,unsigned(grid.racers.size()+1),grid.position,
                                          session->world_random_state(),countdown,tail)){error="drag clock";return false;}
                 }else if(!stream&&grid.timed)*random=grid.clockSeed;
-                if(!session->start(error,nullptr,session->traffic()?countdown:kRaceCountdownStepSeconds,grid.cinematic,0,grid.end))return false;
-                if(grid.timed)session->set_traffic_scene_tail(tail);
+                // The old packed field has no drag lead-in. Even a newly
+                // packed clock can belong to a different playlist draw.
+                // Use this grid's release-to-end interval and let firstStep
+                // supply the measured loading time on a fresh traffic start.
+                const float end=!sameRace&&!grid.traffic.empty()?3.F*countdown+float(tail)/30.F:0.F;
+                if(!session->start(error,nullptr,countdown,0,0,end))return false;
+                if(tail)session->set_traffic_scene_tail(tail);
             }else if(!opening.load(root,*session,event,race.slot.track,grid.position,error)||
                      !opening.begin(*session,error,grid.position))return false;
         }

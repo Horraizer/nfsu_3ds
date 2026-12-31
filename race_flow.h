@@ -253,7 +253,7 @@
   if(reset){
    if(raceNumber&&engine.difficulty!=campaign.profile.difficulty){
     engine.difficulty=campaign.profile.difficulty;
-    if(!engine.configure(activeGrid))return failed(engine.error);
+    if(!engine.configure(activeGrid,true))return failed(engine.error);
    }else if(engine.frame&&!engine.reset())return failed(engine.error);
    if(!engine.frame&&!engine.firstStep())return failed(engine.error);
    resetTrafficLod();
