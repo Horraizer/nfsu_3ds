@@ -117,3 +117,34 @@ if(NFSU_RETAIL_ROOT)
     traffic_start(12 ordinary-start 0)
     traffic_start(14 ordinary-start 1)
 endif()
+
+# Run the handheld start path against an unpacked SD build. The regular
+# converter needs neither the ARM bridge nor any prepared SD files.
+if(NFSU_3DS_ROMFS AND NFSU_3DS_WORLDS)
+    enable_testing()
+    set(handheld "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    file(STRINGS "${handheld}/sources.txt" gameplay REGEX "^(bridge46|core/src)/")
+    list(FILTER gameplay EXCLUDE REGEX "/(career[^/]*|frontend[^/]*|intro_movie|intro_player|movie_audio|screen_text|render|draw_commands|race_hud|race_lap_hud[^/]*|race_minimap_hud|minimap|drift_hud_animation|[^/]*audio)\\.cpp$")
+    # Sources above the CMake root would put the absolute checkout path
+    # into object names. Keep one local translation unit per handheld file.
+    add_executable(nfsu_3ds_drag_countdown)
+    foreach(unit IN ITEMS tests50/drag_countdown.cpp ${gameplay})
+        set(wrapper "${CMAKE_CURRENT_BINARY_DIR}/handheld/${unit}")
+        file(GENERATE OUTPUT "${wrapper}" CONTENT "#include \"${unit}\"\n")
+        target_sources(nfsu_3ds_drag_countdown PRIVATE "${wrapper}")
+    endforeach()
+    target_compile_features(nfsu_3ds_drag_countdown PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(nfsu_3ds_drag_countdown PRIVATE /Zc:char8_t-)
+    else()
+        target_compile_options(nfsu_3ds_drag_countdown PRIVATE -fno-char8_t)
+    endif()
+    target_include_directories(nfsu_3ds_drag_countdown BEFORE PRIVATE
+        "${handheld}" "${handheld}/port" "${handheld}/core/include" "${handheld}/core/src")
+    target_link_libraries(nfsu_3ds_drag_countdown PRIVATE nfsu_draw_commands)
+    if(MINGW)
+        target_link_options(nfsu_3ds_drag_countdown PRIVATE -Wl,--stack,16777216)
+    endif()
+    add_test(NAME nfsu_3ds_drag_countdown
+        COMMAND nfsu_3ds_drag_countdown "${NFSU_3DS_ROMFS}" "${NFSU_3DS_WORLDS}")
+endif()
