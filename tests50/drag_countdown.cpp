@@ -30,6 +30,12 @@ int main(int argc,char** argv) try {
                 if(!drive->step(square::pad(0,false,false),double(float(dt)/3600.F)))
                     throw std::runtime_error(drive->error);
                 const auto state=session.world_random_state();
+                if(i==526){
+                    const auto& route=session.course().route;
+                    const auto elapsed=session.start_scene_ticks();
+                    if(route.laps!=1||route.event_laps!=2||!session.skip_start_cinematic()||
+                       session.start_scene_ticks()!=elapsed)throw std::runtime_error("handheld release or setup laps");
+                }
                 if((i==513&&state!=1195308486U)||(i==514&&state!=2127424995U)||
                    (i==526&&state!=3420392670U)||(i==528&&state!=1880731475U))
                     throw std::runtime_error("handheld rev clock or gearbox divergence at "+std::to_string(i));
