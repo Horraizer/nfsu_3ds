@@ -726,6 +726,17 @@ void RaceSession::update_start_stage() {
     const bool released=road_scene_end_>0?road_scene_seconds_>=road_scene_release_:
         timing_.now_ticks>=cinematic_end_ticks_;
     if(start_cinematic()&&released) {
+        // 47C9E0 selects each drag racer's full mover at animation release.
+        // The shortened scene already owns those bodies, so restore only
+        // the gearbox initialization in the original registration order.
+        if(drag_&&traffic_&&road_scene_end_>0&&!road_scene_slots_&&
+           !restart_traffic_held_&&!external_contact_owner_&&world_random_) {
+            for(unsigned rank=0;rank<=rivals_.size();++rank) {
+                const unsigned actor=rank==player_grid_-1?0U:rank<player_grid_-1?rank+1:rank;
+                auto& racer=actor?*rivals_[actor-1]:*this;
+                racer.vehicle_.initialize_gearbox_offsets(*world_random_);
+            }
+        }
         set_race_stage(timing_,RaceStage::countdown,timing_events_);
         if(traffic_)traffic_->restore_grid_movers();
         road_scene_release_pending_=road_scene_slots_!=0;
@@ -1533,6 +1544,9 @@ bool RaceSession::advance_impl(const GamepadFrame* pad,const VehicleInput* direc
     // Like the sound and renderer counters, these times overlap.
     if(profile)profile->rivals+=batch.elapsed/1000.0;
 #endif
+    if(move_traffic&&!traffic_->apply_ground_resets(error)){
+        traffic_->finish_frame();started_=false;return false;
+    }
     if(traffic_&&!external_contact_owner_)traffic_->finish_frame();
     if(profile)profile_start=timer->now_us();
     const bool traffic_start_contacts=move_traffic&&held_grid&&road_scene_end_>0&&
@@ -1543,6 +1557,7 @@ bool RaceSession::advance_impl(const GamepadFrame* pad,const VehicleInput* direc
         if(!resolve_world_contacts(previous_poses,previous_resets,error,profile,timer,nullptr,
                                    traffic_start_contacts))return false;
     }
+    if(move_traffic)traffic_->check_ground(timing_.step);
     if(!external_contact_owner_) {
         //426930 runs once after the shared contact branch, with the saved
         //pre-world velocity. Nested rival advances do not publish early.
@@ -1852,7 +1867,12 @@ bool RaceSession::resolve_world_contacts(const std::array<RaceContactPose,4>& pr
             reset[i]?race_contact_pose(actors[i]->car()):previous_poses[i],
             actors[i]->contact_bounds_};
     }
-    if(traffic_)for(unsigned i=0;i<traffic_->contact_actors().size();++i) {
+    // 59B710 disables body contacts on scene entry. 434CBC restores the
+    // movers at countdown and GO, but only 59B790 releases the body lock.
+    // During the loading lead-in the scene has not yet acquired it.
+    const bool traffic_locked=!restart_traffic_held_&&timing_.stage!=RaceStage::none&&
+        (road_scene_end_>0||traffic_scene_tail_)&&!start_scene_finished(traffic_scene_tail_);
+    if(traffic_&&!traffic_locked)for(unsigned i=0;i<traffic_->contact_actors().size();++i) {
         auto& t=traffic_->contact_actors()[i];if(!t.active)continue;
         reset[4+i]=contact_traffic_epochs_[i]!=t.activations;
         contact_traffic_epochs_[i]=t.activations;

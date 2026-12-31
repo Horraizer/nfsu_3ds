@@ -46,7 +46,7 @@ struct RaceTrafficActor {
     unsigned lane=0,appearance_variants=0;
     std::uint16_t published_heading=0;
     bool active=false,ended=false,impacted=false,crash_stop=false;
-    bool relocation_pending=false,left_authored_road=false;
+    bool relocation_pending=false,left_authored_road=false,ground_reset_pending=false;
     int authored_placement=-1;
     struct PairHistory {float magnitude=0;std::uint64_t last_tick=0;bool valid=false;};
     std::array<PairHistory,1+kRaceRivalCapacity+kRaceTrafficCapacity> pair_history{};
@@ -102,6 +102,8 @@ public:
     std::uint64_t decisions=0,spawns=0,retirements=0;
 private:
     friend class RaceSession;
+    void check_ground(std::uint64_t tick);
+    bool apply_ground_resets(std::string&);
     bool advance_isolated(unsigned,std::string&,float& interval);
     float impact_interval() const {
         return frame_seconds_/float(unsigned(frame_seconds_/.00839999970048666F)+1);
