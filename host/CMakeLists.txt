@@ -89,7 +89,7 @@ if(NFSU_RETAIL_ROOT)
     enable_testing()
     add_executable(nfsu_traffic_start tests/traffic_start_retail_tests.cpp)
     target_link_libraries(nfsu_traffic_start PRIVATE nfsu_race_run nfsu_frontend
-        nfsu_posix_file_system nfsu_arg_path)
+        nfsu_posix_file_system nfsu_arg_path nfsu_platform)
     nfsu_enable_warnings(nfsu_traffic_start)
     foreach(mode before after)
         add_test(NAME nfsu_retail_manifest_${mode}
