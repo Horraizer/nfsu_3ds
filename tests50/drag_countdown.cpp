@@ -1,3 +1,4 @@
+#include "road_intervals.h"
 // Host regression using the handheld Drive, bridge46 and core sources.
 // Arguments: prepared RomFS root and the unpacked roads30 worlds directory.
 #include "motor.h"
@@ -9,7 +10,8 @@ int main(int argc,char** argv) try {
     using namespace nfsu;
     if(argc==4) {
         const bool drag=std::string(argv[3])=="release";
-        if(!drag&&std::string(argv[3])!="recovery")throw std::runtime_error("unknown traffic check");
+        const bool timed=std::string(argv[3])=="clock";
+        if(!drag&&!timed&&std::string(argv[3])!="recovery")throw std::runtime_error("unknown traffic check");
         const unsigned event=drag?29:78;
         square::GridStream stream;stream.next=480073511U;
         auto drive=std::make_unique<square::Drive>();
@@ -20,6 +22,22 @@ int main(int argc,char** argv) try {
         const auto bundle=std::string(argv[2])+"/"+std::to_string(key)+"/CIVIC/";
         if(!drive->init(bundle,event,"CIVIC",argv[1],(bundle+"world.bin").c_str()))
             throw std::runtime_error("recovery grid load: "+drive->error);
+        if(timed){
+            auto& session=*drive->session;
+            if(!session.set_loading_elapsed_us(2699000))throw std::runtime_error("load interval");
+            unsigned i=0;
+            for(unsigned dt:roadIntervals) {
+                if(!drive->step(square::pad(0,false,false),double(float(dt)/3600.F)))
+                    throw std::runtime_error(drive->error);
+                const auto state=session.world_random_state();
+                if((i==513&&state!=1195308486U)||(i==514&&state!=2127424995U)||
+                   (i==526&&state!=3420392670U)||(i==528&&state!=1880731475U))
+                    throw std::runtime_error("handheld rev clock or gearbox divergence at "+std::to_string(i));
+                ++i;
+            }
+            std::cout<<"PASS handheld intro including silent revs\n";
+            return i==529?0:1;
+        }
         auto step=[&](){
             if(!drive->step(square::pad(0,false,false)))throw std::runtime_error(drive->error);
         };

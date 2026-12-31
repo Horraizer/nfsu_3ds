@@ -6,7 +6,7 @@ namespace square {
 // Persistent settings stream. Keep the preloaded meshes in their original
 // order. A traffic actor references the appropriate mesh without taking ownership.
 struct GridStream {
- std::uint32_t next=0x12345678u;
+ std::uint32_t next=0x12345678u,soundSeed=0x12345678u;
  unsigned series=0;
  std::vector<int> retained;
  std::array<nfsu::TrafficModelRecord,35> table{};
@@ -60,6 +60,7 @@ struct GridStream {
   for(unsigned i=0;i<unsigned(count);++i)roster[i]=bank[mesh[i]];
   auto draw=nfsu::race_startup_random(rng,track);
   seed=draw.before_world%0x7fffffffU;next=draw.next_global;
+  soundSeed=draw.sound_seed;
   if(tournament){series=event;retained=std::move(used);}else leave();
   return true;
  }

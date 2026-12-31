@@ -21,6 +21,8 @@
 #include <cmath>
 #include <memory>
 #include "grid_random.h"
+#include "nfsu/remote_engine_audio.h"
+#include "nfsu/traffic_audio.h"
 namespace square {
 constexpr double dt=1./60.;
 inline float ox=1400,oy=240,unit=32;
@@ -72,6 +74,27 @@ struct Drive {
     // Sound-only override for opponents retuned after reading the stock grid.
     std::array<int,3> rivalAudio{{-1,-1,-1}};
     GridStream* stream=nullptr;
+    // 524240 chooses the rev pattern on the sound stream, but schedules
+    // the next rev on the world stream. Run once per simulated frame even
+    // with no output device or missing samples. The mixer reads these values.
+    std::array<audio::RemoteRevScript,3> revs{};
+    audio::TrafficAudioRandom revSound{};
+    bool revsReady=false;
+    void advanceRevs(RaceSession& s){
+        revsReady=false;
+        const auto& t=s.timing();
+        if(!s.rival_count()||drift()||t.outcome!=RaceOutcome::running)return;
+        const float left=t.stage==RaceStage::countdown?
+            s.timing_config().countdown_step_seconds*3.F-float(t.step_ticks-t.countdown_start_ticks)*.00025F:0.F;
+        // Only the final blend uses physical RPM and torque. Leave it to
+        // EngineEnvelope, where the physical values are already available.
+        if(t.stage!=RaceStage::prerace&&!(t.stage==RaceStage::countdown&&left>1.F))return;
+        audio::TrafficAudioRandom schedule{s.world_random_state()};
+        for(unsigned i=0;i<s.rival_count()&&i<revs.size();++i)
+            revs[i].tick(int(t.stage),left,0,0,float(s.world_frame_seconds()),revSound,schedule);
+        s.world_random_state()=schedule.state;
+        revsReady=true;
+    }
     std::array<unsigned,nfsu::kRaceTrafficCapacity> trafficMesh{};
     std::vector<nfsu::RaceTrafficSetup> bank;
     opening::Starter opening;
@@ -179,6 +202,7 @@ struct Drive {
     }
     bool reset(bool sameRace=true){
         session.reset();crashRoad.reset();ai=std::make_unique<IntroAiPlanner>();opening={};clock.reset();
+        revs={};revSound={};revsReady=false;
         auto file=fopen(world.c_str(),"rb");if(!file)return false;
         setvbuf(file,nullptr,_IOFBF,32768);
         if(!RaceWorldContactProbe::scenery<false>(file,course)){fclose(file);error="scenery";return false;}
@@ -227,6 +251,7 @@ struct Drive {
         auto random=ai->world_random();if(!random)return false;
         *random=grid.seed;
         if(stream&&!stream->stage(event,race.slot.track,league::count(event)>1,race.slot.direction,grid.selector,bank,grid.traffic,trafficMesh,*random,error))return false;
+        if(stream)revSound.state=stream->soundSeed;
         if(!RaceWorldContactProbe::traffic(*session,root,grid.traffic,std::max(1u,grid.selector),random,error))return false;
         crashRoad=std::make_unique<RaceCrashRoad>();
         if(!crashRoad->load(root,race.slot.track,race.slot.direction,course,spec.handling,grid.racers.empty()?nullptr:ai.get(),error)||
@@ -295,6 +320,7 @@ struct Drive {
         if(!solo&&history&&!ai->sample_human_history(s,float(s.world_frame_seconds()))){error="history";return false;}
         complete=hold.observe(s.timing(),1,{{s.crash_camera_event(),0,0,0}});
         hold.advance(s.world_frame_seconds());
+        advanceRevs(s);
         impulses+=s.prop_contacts().count;frame++;
         return true;
     }

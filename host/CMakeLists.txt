@@ -110,6 +110,7 @@ if(NFSU_RETAIL_ROOT)
     foreach(event 5 9 80)
         traffic_start(${event} retry 0)
     endforeach()
+    traffic_start(78 clock-start 0)
     traffic_start(9 retry 1)
     traffic_start(70 fallback-start 0)
     traffic_start(80 fallback-start 1)
@@ -128,7 +129,7 @@ if(NFSU_3DS_ROMFS AND NFSU_3DS_WORLDS)
     # Sources above the CMake root would put the absolute checkout path
     # into object names. Keep one local translation unit per handheld file.
     add_executable(nfsu_3ds_drag_countdown)
-    foreach(unit IN ITEMS tests50/drag_countdown.cpp ${gameplay})
+    foreach(unit IN ITEMS tests50/drag_countdown.cpp core/src/remote_engine_audio.cpp ${gameplay})
         set(wrapper "${CMAKE_CURRENT_BINARY_DIR}/handheld/${unit}")
         file(GENERATE OUTPUT "${wrapper}" CONTENT "#include \"${unit}\"\n")
         target_sources(nfsu_3ds_drag_countdown PRIVATE "${wrapper}")
@@ -145,6 +146,8 @@ if(NFSU_3DS_ROMFS AND NFSU_3DS_WORLDS)
     if(MINGW)
         target_link_options(nfsu_3ds_drag_countdown PRIVATE -Wl,--stack,16777216)
     endif()
+    add_test(NAME nfsu_3ds_traffic_clock
+        COMMAND nfsu_3ds_drag_countdown "${NFSU_3DS_ROMFS}" "${NFSU_3DS_WORLDS}" clock)
     add_test(NAME nfsu_3ds_traffic_release
         COMMAND nfsu_3ds_drag_countdown "${NFSU_3DS_ROMFS}" "${NFSU_3DS_WORLDS}" release)
     add_test(NAME nfsu_3ds_traffic_recovery

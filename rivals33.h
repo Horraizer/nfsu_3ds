@@ -1,6 +1,6 @@
 #pragma once
 // Independent engine envelopes, samples and playback positions. The local
-// sound RNG cannot advance course, contact or traffic simulation state.
+// mixer only reads the rev timing published by Drive during the intro.
 #include "nfsu/audio.h"
 #include "nfsu/engine_audio.h"
 #include "nfsu/traffic_audio.h"
@@ -14,12 +14,11 @@ struct RivalAudio {
   shared_ptr<Program> program;
   audio::EngineAudioGraph graph[2];
   audio::EngineEnvelope env;
-  audio::RemoteRevScript rev;
   audio::RemoteAudioPosition at;
   Voice voices[2][4]{};
   int gainA=0,gainB=0,balance=0;
   void reset(){
-   env.reset();rev={};at={};
+   env.reset();at={};
    for(auto& b:voices)for(auto& v:b)v={};
   }
   void load(ifstream& file,const Info& row,shared_ptr<Program> reuse){
@@ -86,7 +85,8 @@ struct RivalAudio {
   }
   reset();return count;
  }catch(...){slots.clear();return 0;}
- void tick(const RaceSession& s){
+ void tick(Drive& drive){
+  const auto& s=*drive.session;
   if(slots.empty())return;
   auto vec=[](auto p){return array<float,3>{float(p.x),float(p.y),float(p.z)};};
   auto& time=s.timing();
@@ -103,7 +103,8 @@ struct RivalAudio {
    in.gear_ratio=h.gear_ratios[clamp(in.gear,0,int(nfsu::kVehicleGearSlots)-1)];
    in.dt=float(s.world_frame_seconds());
    const float ms=in.dt>0.f&&in.dt<=1.f?1000.f*in.dt:1000.f/60.f;
-   audio::RemoteEngineContext ctx{&a.rev,&effects,&world,left};auto ctl=a.env.tick(in,&ctx);
+   audio::RemoteEngineContext ctx{&drive.revs[i],&effects,&world,left,drive.revsReady};
+   auto ctl=a.env.tick(in,&ctx);
    a.at.tick(vec(car.position),vec(s.car().position),vec(s.camera().eye),vec(s.camera().forward),ms);
    auto gains=audio::remote_engine_audio_gains(a.gainA,a.gainB,a.balance,ctl.gain_boost,
     ctl.adaptive_blend,ctl.adaptive_offset,ctl.adaptive_balance_boost);

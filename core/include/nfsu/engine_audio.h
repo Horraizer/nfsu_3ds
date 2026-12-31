@@ -72,6 +72,7 @@ struct RemoteEngineContext {
     TrafficAudioRandom* sound_random=nullptr;
     TrafficAudioRandom* world_random=nullptr;
     float countdown_seconds=0;
+    bool prepared=false; // Drive already advanced the shared start script.
 };
 struct EngineGainProfileState {
     float time=0,last_off=0,blend=0;int offset=0;unsigned mode=0;bool throttle_open=false;

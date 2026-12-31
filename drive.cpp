@@ -548,7 +548,7 @@ static bool moveCar(float delta,u32 held,int x){
 #endif
   if(raceNumber&&!campaign.catalog.free_drive())raceStats.observe(*engine.session);
   motor.fx.tick(*engine.session);
-  motor.rivals.tick(*engine.session);
+  motor.rivals.tick(engine);
   budget-=square::dt;
   // Manual steering does not sample the render spline. Refresh only the
   // final pose unless the following simulation step needs this abscissa.

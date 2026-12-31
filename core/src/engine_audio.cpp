@@ -161,9 +161,10 @@ EngineEnvelopeOutput EngineEnvelope::tick(const EngineEnvelopeInput& in,RemoteEn
         if(shift_==2||shift_==6)rpm_curve_.to=physical_;
         rpm_curve_.advance(in.dt);rpm_=rpm_curve_.value;
     }else rpm_=physical_;
-    if(context && context->script && context->sound_random && context->world_random &&
-       context->script->tick(in.game_state,context->countdown_seconds,physical_,torque_,in.dt,
-           *context->sound_random,*context->world_random)) {
+    if(context && context->script && (context->prepared ||
+       (context->sound_random && context->world_random &&
+        context->script->tick(in.game_state,context->countdown_seconds,physical_,torque_,in.dt,
+           *context->sound_random,*context->world_random)))) {
         rpm_=context->script->rpm;load_=context->script->load;
     }
     input(in);
