@@ -35,6 +35,23 @@ void check_drag_release(nfsu::RaceSession& session,unsigned player_grid,Step ste
             session.update_start_stage();
             if(session.world_random_state()!=expected)
                 throw std::runtime_error("initialized drag gearboxes twice");
+            // At the next junction slot 55 follows 54 at a gap over 60 m.
+            // 454544 must not force zero time to contact for a distant leader.
+            const auto& car=session.traffic()->actors().at(5);
+            bool cruising=false;
+            for(unsigned i=0;i<160&&session.timing().stage==RaceStage::countdown;++i) {
+                step();
+                const auto& n=car.neighbors;
+                if(!car.active||car.action_owner.current.kind!=18||n.count<2||n.self_index!=1)continue;
+                const auto& self=n.entries[1];
+                const auto& leader=n.entries[0];
+                const float gap=leader.distance-leader.half_extent[1]-self.distance-self.half_extent[1];
+                if(leader.id!=5+4||gap<60.F||leader.relative_velocity[1]<-.01F)continue;
+                if(car.action_speed.speed<20.F||car.target_speed<20.F)
+                    throw std::runtime_error("stop action braked for a distant non-closing leader");
+                if(std::abs(leader.relative_velocity[1])<.01F){cruising=true;break;}
+            }
+            if(!cruising)throw std::runtime_error("missing equal-speed stop action sample");
             std::cout<<"PASS drag release world state "<<expected<<'\n';
             return;
         }
