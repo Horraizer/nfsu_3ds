@@ -1,6 +1,6 @@
 # ![Need for Speed Underground for New Nintendo 3DS](art/3ds.svg)
 
-**[Download UG Builder 56 for Windows (ZIP)](https://github.com/Horraizer/nfsu_3ds/releases/download/ports-56/UG-Builder-56.zip)** | [Release page](https://github.com/Horraizer/nfsu_3ds/releases/tag/ports-56) | [Status and limits](STATUS.md)
+**[Download UG Builder 57 for Windows (ZIP)](https://github.com/Horraizer/nfsu_3ds/releases/download/ports-57/UG-Builder-57.zip)** | [Release page](https://github.com/Horraizer/nfsu_3ds/releases/tag/ports-57) | [Status and limits](STATUS.md)
 
 Watch the road on the upper screen and follow the map on the lower one.
 This experimental native port of **Need for Speed Underground (2003)**
@@ -32,14 +32,14 @@ The kit selects the matching 3DSX for your edition. Your PC still needs
 to build the data and RomFS. Allow extra time and disk space for race grids.
 
 1. Install **64-bit Python 3.12** with the Python launcher and Tcl/Tk.
-   Extract the full kit to a short ASCII path such as `D:/UG56`.
+   Extract the full kit to a short ASCII path such as `D:/UG57`.
 2. Set up the [New 3DS conversion tools](STATUS.md#windows-setup).
 3. Run **Build.cmd** at the kit root. Keep the console window open.
    If the browser stays closed, open the printed `127.0.0.1` address.
 4. Choose Underground, optionally add Most Wanted, then select
    **New 3DS**. Use the file picker for large images.
 5. Pick an SD folder or ZIP and an output parent outside the kit and games.
-   Start the build. Wait for completion, then open `UG-3ds-56` or
+   Start the build. Wait for completion, then open `UG-3ds-57` or
    extract the finished ZIP.
 
 ## Install on New 3DS
