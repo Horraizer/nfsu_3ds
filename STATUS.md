@@ -1,16 +1,23 @@
-# New Nintendo 3DS | Status for ports-57
+# New Nintendo 3DS | Status for ports-58
 
-[Install and play](README.md) | [Download UG Builder 57](https://github.com/Horraizer/nfsu_3ds/releases/download/ports-57/UG-Builder-57.zip) | [Builder reference](builder/README.md)
+[Install and play](README.md) | [Download UG Builder 58](https://github.com/Horraizer/nfsu_3ds/releases/download/ports-58/UG-Builder-58.zip) | [Builder reference](builder/README.md)
 
-## Traffic in 57
+## Builder 58
+
+This kit includes the merged traffic changes for all three platforms.
+It updates drag traffic preparation and the simulation before GO, including
+events 29 and 78. Timing can still differ from the original games.
+The Windows launcher checks for a newer complete release before opening.
+Use `Build.cmd --offline` to stay on this edition.
+
+## Traffic in 58
 
 The traffic simulation now accounts for the starting order when setting
 up drag races. It advances during the live lead-in and treats an immediate
 restart separately. Crossing traffic also uses the next road cell and
 the gap along the road when deciding whether to enter a junction.
 
-An existing 56 data set works with its matching 57 program. Use the
-3DSX that matches your edition of Underground. Keep the original data
+Use the 3DSX that matches your edition of Underground. Keep the original data
 directory together when updating an installation.
 
 The comparison covers race starts. It does not establish identical
