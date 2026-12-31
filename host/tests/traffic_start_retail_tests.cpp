@@ -4,6 +4,7 @@
 #include "nfsu/posix_file_system.h"
 #include "nfsu/arg_path.h"
 #include "nfsu/ai_traffic_action.h"
+#include "../../tests50/traffic_recovery.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -21,7 +22,7 @@ int main(int argc,char** argv) {try {
     const bool retry=option=="retry";
     const bool reference=option=="reference-start";
     const bool ordinary_start=option=="ordinary-start"||retry||reference;
-    const bool reference_road=reference&&(selection==5||selection==12);
+    const bool reference_road=reference&&(selection==5||selection==12||selection==78);
     const bool start_only=fallback_start||ordinary_start;
     require(start_only,"expected a traffic start mode");
     const unsigned event=selection;
@@ -76,6 +77,13 @@ int main(int argc,char** argv) {try {
     require(initial_count>=1,"traffic must already be placed before countdown");
     for(const auto& car:run.session().traffic()->actors())if(car.active)
         require(car.target_speed==0,"drag grid published speed before driver update");
+    if(reference&&event==78) {
+        check_traffic_recovery(run.session(),[&](){
+            GamepadFrame pad;pad.pads[0].connected=true;
+            require(run.simulate(pad,error)&&run.commit(error),error);
+        });
+        return 0;
+    }
     if(reference) {
         // PC 598BF0/5991A0/598C80 at the same world seed. Matched by
         // model and first published world position on GameCube GNDE69.
@@ -109,6 +117,12 @@ int main(int argc,char** argv) {try {
                     "wrong initial traffic at slot "+std::to_string(i));
         }
         require(run.session().timing().stage==RaceStage::none,"missing live traffic lead-in");
+    }
+    if(reference&&event==29) {
+        check_drag_release(run.session(),human->config.final_grid,[&](){
+            GamepadFrame pad;pad.pads[0].connected=true;
+            require(run.simulate(pad,error)&&run.commit(error),error);
+        });
     }
     if(retry) {
         auto& session=run.session();

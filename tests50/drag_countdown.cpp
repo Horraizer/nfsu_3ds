@@ -1,11 +1,32 @@
 // Host regression using the handheld Drive, bridge46 and core sources.
 // Arguments: prepared RomFS root and the unpacked roads30 worlds directory.
 #include "motor.h"
+#include "traffic_recovery.h"
 #include <iostream>
 #include <stdexcept>
 
 int main(int argc,char** argv) try {
     using namespace nfsu;
+    if(argc==4) {
+        const bool drag=std::string(argv[3])=="release";
+        if(!drag&&std::string(argv[3])!="recovery")throw std::runtime_error("unknown traffic check");
+        const unsigned event=drag?29:78;
+        square::GridStream stream;stream.next=480073511U;
+        auto drive=std::make_unique<square::Drive>();
+        drive->stream=&stream;drive->difficulty=2;drive->deferFirstStep=true;
+        drive->tune=drag?VehicleUpgradeLevels{1,1,1,1,1,1,1,1,1,1,1}:
+                         VehicleUpgradeLevels{2,2,3,2,2,2,3,3,2,1,1};
+        const auto key=league::find(event,0)->grid;
+        const auto bundle=std::string(argv[2])+"/"+std::to_string(key)+"/CIVIC/";
+        if(!drive->init(bundle,event,"CIVIC",argv[1],(bundle+"world.bin").c_str()))
+            throw std::runtime_error("recovery grid load: "+drive->error);
+        auto step=[&](){
+            if(!drive->step(square::pad(0,false,false)))throw std::runtime_error(drive->error);
+        };
+        if(drag)check_drag_release(*drive->session,drive->grid.position,step);
+        else check_traffic_recovery(*drive->session,step);
+        return 0;
+    }
     if(argc!=3)throw std::runtime_error("expected RomFS and worlds roots");
     unsigned failures=0;
     for(unsigned event:{4U,63U}) {
